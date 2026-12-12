@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>GameForge</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6d5dfc">
+<style>
+:root{color-scheme:light dark;--bg:#f6f5fb;--fg:#1c1b22;--mut:#77768a;--card:#ffffff;--bd:#e4e2f0;--a1:#6d5dfc;--a2:#b45cff;--bub:#ffffff;--shadow:0 2px 10px rgba(60,40,140,.08)}
+@media (prefers-color-scheme:dark){:root{--bg:#14131b;--fg:#ecebf5;--mut:#9a98b0;--card:#1f1e2b;--bd:#312f44;--a1:#8b7dff;--a2:#c679ff;--bub:#232231;--shadow:0 2px 12px rgba(0,0,0,.35)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);overflow:hidden}
+header{display:flex;gap:10px;align-items:center;padding:10px 12px;background:linear-gradient(135deg,var(--a1),var(--a2));color:#fff;box-shadow:var(--shadow)}
+header b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:17px;font-weight:650}
+.ib{width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.2);color:#fff;font-size:18px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.ib:active{background:rgba(255,255,255,.35)}
+#log{flex:1;overflow-y:auto;padding:14px 12px;display:flex;flex-direction:column;gap:12px}
+.msg{display:flex;gap:8px;align-items:flex-end;max-width:100%;animation:in .25s ease}
+.msg.u{justify-content:flex-end}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--a1),var(--a2));display:flex;align-items:center;justify-content:center;font-size:15px;flex:none}
+.b{max-width:84%;padding:10px 14px;border-radius:18px;background:var(--bub);box-shadow:var(--shadow);white-space:pre-wrap;word-break:break-word;border-bottom-left-radius:6px}
+.u .b{background:linear-gradient(135deg,var(--a1),var(--a2));color:#fff;border-bottom-right-radius:6px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.pill{border:1.5px solid var(--a1);color:var(--a1);background:transparent;border-radius:999px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+.pill:active{background:var(--a1);color:#fff}
+.pill.f{background:var(--a1);color:#fff}
+.game{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:12px;box-shadow:var(--shadow);max-width:94%}
+.game .ic{width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,var(--a1),var(--a2));display:flex;align-items:center;justify-content:center;font-size:24px;flex:none}
+.game .t{font-weight:650}
+.game .s{color:var(--mut);font-size:13px}
+.dots{display:flex;gap:5px;padding:6px 2px}
+.dots i{width:8px;height:8px;border-radius:50%;background:var(--mut);animation:bn 1s infinite}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes bn{0%,80%,100%{transform:scale(.6);opacity:.5}40%{transform:scale(1);opacity:1}}
+.hero{margin:auto;text-align:center;padding:20px;max-width:420px}
+.hero .big{font-size:54px}
+.hero h2{margin:6px 0;font-size:24px}
+.hero p{color:var(--mut);margin:0 0 14px}
+.hero .row{justify-content:center}
+form{display:flex;gap:8px;align-items:flex-end;padding:10px 12px;background:var(--bg)}
+textarea{flex:1;font:inherit;resize:none;height:46px;max-height:120px;padding:12px 16px;border-radius:24px;border:1.5px solid var(--bd);background:var(--card);color:var(--fg);outline:none}
+textarea:focus{border-color:var(--a1)}
+#go{width:46px;height:46px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--a1),var(--a2));color:#fff;font-size:20px;cursor:pointer;flex:none;box-shadow:var(--shadow)}
+#go:disabled{opacity:.5}
+.ov{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;z-index:20;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+.ov.on{display:flex}
+#player iframe{flex:1;border:0;width:100%;background:#000}
+#drawer{position:fixed;top:0;bottom:0;left:0;width:84%;max-width:340px;background:var(--bg);z-index:30;transform:translateX(-105%);transition:transform .22s;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);box-shadow:var(--shadow)}
+#drawer.on{transform:none}
+#list{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:6px}
+.it{display:flex;gap:6px;align-items:center;padding:6px 6px 6px 12px;border-radius:14px;background:var(--card);border:1px solid var(--bd)}
+.it.cur{border-color:var(--a1)}
+.it span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;padding:6px 0}
+.it button{border:0;background:transparent;color:var(--mut);font:inherit;padding:8px;cursor:pointer}
+#shade{position:fixed;inset:0;background:#0007;z-index:25;display:none}
+#shade.on{display:block}
+.pad{padding:16px;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+.pad label{font-weight:600}
+input{font:inherit;border:1.5px solid var(--bd);background:var(--card);color:var(--fg);border-radius:14px;padding:12px 14px;outline:none}
+input:focus{border-color:var(--a1)}
+.mut{color:var(--mut);font-size:14px}
+.lnk{user-select:all;word-break:break-all;color:var(--a1);font-size:13px}
+</style>
+</head>
+<body>
+<header><button class="ib" id="menu" type="button">☰</button><b id="title">⚒ GameForge</b><button class="ib" id="cfg" type="button">⚙</button><button class="ib" id="new" type="button">＋</button></header>
+<div id="log"></div>
+<form id="f"><textarea id="q" rows="1" placeholder="Напиши сообщение…"></textarea><button id="go" type="submit">➤</button></form>
+
+<div id="shade"></div>
+<div id="drawer"><header><b>Мои чаты</b><button class="ib" id="x1" type="button">✕</button></header><div id="list"></div></div>
+
+<div class="ov" id="player"><header><button class="ib" id="x2" type="button">✕</button><b id="ptitle"></b></header></div>
+
+<div class="ov" id="keybox"><header><b>Настройки</b><button class="ib" id="x3" type="button">✕</button></header>
+<div class="pad">
+<div class="mut" id="cmsg"></div>
+<button class="pill f" id="ksave" type="button">Закрыть</button>
+<div class="mut" id="sync"></div>
+</div></div>
+
+<script>
+// Если приложение открыто не с сайта (например APK), впиши сюда его адрес один раз
+const APP_URL="";
+function startApp(){
+const $=s=>document.querySelector(s), sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const MODEL="gemini-3.5-flash", KEY="gagent_v3", KA="gf_auth";
+const SB="https://fgibfckpgcanyewpzisi.supabase.co";
+const AK="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZnaWJmY2twZ2Nhbnlld3B6aXNpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwOTE2MzksImV4cCI6MjExMjY2NzYzOX0.Py4RXe3g7nbpoR98CbJu7ONlHquEEfSFPIGk7dCIrU8";
+const ls={get:k=>{try{return localStorage.getItem(k)||""}catch(e){return ""}},set:(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}}};
+let db={chats:[],cur:null}, busy=false, full=false, syncMsg="Синхронизация ещё не запускалась";
+try{db=JSON.parse(ls.get(KEY))||db}catch(e){}
+if(!db.chats)db={chats:[],cur:null};
+const uid=()=>([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+const chat=()=>db.chats.find(c=>c.id===db.cur);
+function save(){full=!ls.set(KEY,JSON.stringify(db))}
+function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+
+/* ---------- Supabase (REST, без библиотек) ---------- */
+async function token(){
+  let a=null;try{a=JSON.parse(ls.get(KA)||"null")}catch(e){}
+  const now=Date.now()/1000;if(a&&a.expires_at>now+60)return a.access_token;
+  const h={apikey:AK,"Content-Type":"application/json"};let r=null;
+  if(a&&a.refresh_token)r=await fetch(SB+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:h,body:JSON.stringify({refresh_token:a.refresh_token})});
+  if(!r||!r.ok)r=await fetch(SB+"/auth/v1/signup",{method:"POST",headers:h,body:"{}"});
+  const j=await r.json();if(!r.ok||!j.access_token)throw new Error(j.msg||j.error_description||"не удалось войти (включи Anonymous sign-ins)");
+  a={access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at||(now+j.expires_in)};ls.set(KA,JSON.stringify(a));return a.access_token;
+}
+async function rest(path,opt){opt=opt||{};const t=await token();
+  const r=await fetch(SB+"/rest/v1/"+path,{method:opt.method||"GET",body:opt.body,headers:Object.assign({apikey:AK,Authorization:"Bearer "+t,"Content-Type":"application/json"},opt.headers||{})});
+  if(!r.ok)throw new Error(await r.text());try{return await r.json()}catch(e){return null}}
+const UP={Prefer:"resolution=merge-duplicates,return=minimal"};
+async function saveGame(g){await rest("ga_games",{method:"POST",headers:UP,body:JSON.stringify({id:g.id,title:g.title,html:g.html,multiplayer:!!g.mp})})}
+let tm;function syncChat(c){clearTimeout(tm);tm=setTimeout(async()=>{try{
+  await rest("ga_chats",{method:"POST",headers:UP,body:JSON.stringify({id:c.id,title:c.title,updated_at:new Date().toISOString(),messages:c.m.map(m=>m.g?{r:m.r,g:{id:m.g.id,title:m.g.title,mp:m.g.mp,room:m.g.room}}:m)})});
+  syncMsg="Синхронизация работает ✓"}catch(e){syncMsg="Ошибка синхронизации: "+String(e.message||e).slice(0,160)}},900)}
+async function pull(){try{const rows=await rest("ga_chats?select=id,title,messages,updated_at&order=updated_at.desc");
+  for(const r of rows||[])if(!db.chats.find(c=>c.id===r.id))db.chats.push({id:r.id,title:r.title,m:r.messages||[],ts:Date.parse(r.updated_at)});
+  save();render();syncMsg="Синхронизация работает ✓"}catch(e){syncMsg="Ошибка синхронизации: "+String(e.message||e).slice(0,160)}}
+
+/* ---------- чаты ---------- */
+function newChat(){const c={id:uid(),title:"Новый чат",m:[],ts:Date.now()};db.chats.unshift(c);db.cur=c.id;save();render()}
+function openChat(id){db.cur=id;save();render();closeDrawer()}
+function closeDrawer(){$("#drawer").classList.remove("on");$("#shade").classList.remove("on")}
+function list(){
+  const box=$("#list");box.replaceChildren();
+  for(const c of db.chats){
+    const d=el("div","it"+(c.id===db.cur?" cur":""));
+    const s=el("span",null,(c.m.some(m=>m.g)?"🎮 ":"💬 ")+c.title);s.onclick=()=>openChat(c.id);
+    const b=el("button",null,"🗑");
+    b.onclick=()=>{if(b.dataset.s){const id=c.id;db.chats=db.chats.filter(x=>x.id!==id);if(db.cur===id)db.cur=db.chats[0]?db.chats[0].id:null;rest("ga_chats?id=eq."+id,{method:"DELETE"}).catch(()=>{});if(!db.cur)newChat();else{save();render()}}else{b.dataset.s=1;b.textContent="Точно?";setTimeout(()=>{b.dataset.s="";b.textContent="🗑"},2500)}};
+    d.append(s,b);box.append(d);
+  }
+}
+function bubble(m,last){
+  const w=el("div","msg"+(m.r==="u"?" u":""));
+  if(m.r!=="u")w.append(el("div","av","⚒"));
+  const b=el("div","b",m.t);
+  if(m.o&&m.o.length&&last){const r=el("div","row");for(const o of m.o){const p=el("button","pill",o);p.type="button";p.onclick=()=>send(o);r.append(p)}b.append(r)}
+  w.append(b);return w;
+}
+function hero(){
+  const h=el("div","hero");h.append(el("div","big","⚒"),el("h2",null,"GameForge"),el("p",null,"Опиши игру, и я её скую: 3D, 2D или онлайн с другом. Готовая игра приходит ссылкой. Можно и просто спросить про игры."));
+  const r=el("div","row");
+  for(const t of ["Сделай змейку","2D бильярд онлайн с другом","Предложи идею игры"]){const p=el("button","pill",t);p.type="button";p.onclick=()=>send(t);r.append(p)}
+  h.append(r);return h;
+}
+function render(){
+  const c=chat();$("#title").textContent=c.m.length?c.title:"⚒ GameForge";const log=$("#log");log.replaceChildren();
+  if(!c.m.length)log.append(hero());
+  c.m.forEach((m,i)=>{
+    if(m.g){
+      const d=el("div","game"),t=el("div");t.append(el("div","t",m.g.title),el("div","s",m.g.mp?"Онлайн-игра с друзьями":"Игра готова"));
+      const r=el("div","row");
+      const mk=(txt,f,cls)=>{const b=el("button","pill"+(cls||""),txt);b.type="button";b.onclick=()=>f(m.g,r);r.append(b)};
+      mk("▶ Играть",play," f");mk("🔗 Ссылка",share);mk("💡 Идеи",()=>send("Предложи идеи, как улучшить игру «"+m.g.title+"»"));
+      t.append(r);d.append(el("div","ic",m.g.mp?"🌐":"🎮"),t);log.append(d);return;
+    }
+    log.append(bubble(m,i===c.m.length-1));
+  });
+  if(full)log.append(bubble({r:"a",t:"Память устройства заполнена. Удали старые чаты (☰), иначе новые не сохранятся."},false));
+  log.scrollTop=1e9;list();
+}
+
+/* ---------- игра и ссылка ---------- */
+const ERR='<script>window.onerror=function(e){parent.postMessage({gf:"err",d:String(e)},"*");var p=document.createElement("pre");p.style.cssText="position:fixed;top:0;left:0;margin:6px;color:#f66;font:12px monospace;z-index:9";p.textContent=String(e);document.body.append(p)};<\/script>';
+function playBase(){return APP_URL||(/^https?:$/.test(location.protocol)?location.origin+location.pathname:"")}
+function link(g){if(!g.room){g.room=Math.random().toString(36).slice(2,10).padEnd(8,"0");save();const c=chat();if(c)syncChat(c)}
+  return inviteText(playBase(),g.id,g.room,g.title)}
+let cur=null;
+addEventListener("message",e=>{const f=$("#player iframe"),m=e.data;if(!f||e.source!==f.contentWindow||!m||m.gf!=="err"||$("#fix"))return;
+  const b=el("button","ib","🔧");b.id="fix";b.title="Починить ошибку";const bad=cur,t=String(m.d).slice(0,300);
+  b.onclick=()=>{$("#x2").click();send("В игре «"+bad.title+"» ошибка: "+t+". Исправь её.")};$("#player header").append(b)});
+async function play(g){
+  if(!g.html){try{const r=await rest("ga_games?id=eq."+g.id+"&select=html");if(r&&r[0])g.html=r[0].html;save()}catch(e){}}
+  if(!g.html){note("Не удалось загрузить игру.");return}
+  cur=g;$("#ptitle").textContent=g.title;const o=$("#player iframe");if(o)o.remove();$("#fix")&&$("#fix").remove();
+  if(g.mp&&/\bGF\./.test(g.html)){
+    try{await saveGame(g)}catch(e){note("Не удалось сохранить игру в базе: "+String(e.message||e).slice(0,120));return}
+    link(g);runPlayer(g.id,g.room,true);return}
+  const fr=document.createElement("iframe");fr.setAttribute("sandbox","allow-scripts");fr.setAttribute("allow","fullscreen");
+  fr.srcdoc=/<head[^>]*>/i.test(g.html)?g.html.replace(/<head[^>]*>/i,m=>m+ERR):g.html;
+  $("#player").append(fr);$("#player").classList.add("on");
+}
+function note(t,row,cls){const n=el("div",cls||"mut",t);if(row)row.after(n);else $("#log").append(n);setTimeout(()=>n.remove(),cls?12000:3000)}
+async function share(g,row){
+  if(!g.html){note("Игра ещё не загружена.",row);return}
+  try{await saveGame(g)}catch(e){note("Не удалось сохранить игру в базе: "+String(e.message||e).slice(0,120),row);return}
+  const text=link(g);
+  if(navigator.share){try{await navigator.share({text});return}catch(e){}}
+  copyText(text,()=>note("Приглашение скопировано, отправь другу:",row));
+  note(text,row,"lnk");
+}
+
+/* ---------- агент ---------- */
+const SYS=`Ты GameForge, ИИ-агент, который создаёт браузерные игры: 3D на three.js, 2D на HTML Canvas, а также онлайн-игры для нескольких игроков. Ещё ты отвечаешь на вопросы про создание игр, three.js, HTML/JavaScript, публикацию игр и APK. Отвечай на языке пользователя, коротко и дружелюбно.
+Правила:
+1. Приветствия, разговор и вопросы: отвечай обычным текстом. Не создавай игру, пока пользователь явно не попросил. Никогда не показывай код в чате, код видит только приложение.
+2. Если просят создать игру, но не ясно 3D или 2D, задай один вопрос ровно в таком формате и больше ничего не пиши: [[ASK]]Какую игру сделать?|2D (HTML Canvas)|3D (three.js)
+Вариантов 2–4, один вопрос за раз, спрашивай только то, чего не хватает. Если 2D/3D понятно из сообщения (или игра онлайн-настольная вроде бильярда, шахмат), не спрашивай.
+3. Когда всё ясно, создай игру. Ответ: 1–3 короткие строки пользователю (что сделано и как играть), затем [[GAME]]Название игры (одна строка; для онлайн-игры допиши |multi), затем с новой строки полный HTML-документ (<!doctype html>…) без markdown. Один файл. 3D: three.js r128 через <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>. 2D: чистый canvas. Игра на весь экран, подстраивается под окно, управление клавиатурой и касаниями, счёт и перезапуск. Не используй localStorage, fetch и внешние файлы, кроме перечисленных библиотек.
+4. Онлайн-игры (когда просят играть с другом, друзьями, онлайн, мультиплеер), название с |multi. Сеть уже готова: глобальный объект GF подключается приложением сам. НЕ подключай Supabase, не делай ник, комнаты и экран ожидания. API: GF.onStart(info=>{}), где info.players — массив {id,name} всех игроков (от 2 до 8, первый — хост), info.myId, info.isHost; GF.send(объект) — отправить всем остальным; GF.onMessage((объект,fromId)=>{}); GF.onPeerLeft(id=>{}). Игра должна работать для любого числа игроков из info.players; только для строго двоих (шахматы, бильярд) не используй слово players, а бери info.peer (ник соперника). Начинай партию внутри onStart, обработчики регистрируй сразу. Хост считает состояние и рассылает его (не чаще 10 раз в секунду, в пошаговой игре после каждого хода), остальные шлют только свои действия. Не выдумывай другие методы GF.
+5. Идеи: если пользователь просит идеи или хочет улучшить игру, предложи 3 идеи так: [[ASK]]Что добавить?|идея 1|идея 2|идея 3|Ничего не надо . Вноси изменения только после выбора пользователя, не раньше.
+6. Если просят изменить текущую игру, верни полный обновлённый код в формате [[GAME]].`;
+
+async function ask(c){
+  try{localStorage.removeItem("gagent_key")}catch(e){}
+  let hist=c.m.slice(-14).map(m=>({role:m.r==="u"?"user":"model",parts:[{text:m.g?"[[GAME]]"+m.g.title+(m.g.mp?"|multi":"")+"\n(код сохранён)":(m.o&&m.o.length?"[[ASK]]"+m.t+"|"+m.o.join("|"):m.t)}]}));
+  while(hist.length&&hist[0].role!=="user")hist.shift();
+  const last=[...c.m].reverse().find(m=>m.g&&m.g.html);
+  const sys=SYS+(last?"\n\nТекущая игра в этом чате (если просят изменить, правь её):\n"+last.g.html:"");
+  for(let i=0;i<3;i++){
+    const r=await fetch(SB+"/functions/v1/gemini",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+await token(),"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:hist})});
+    if(r.status===503||r.status===429){await sleep(3000*(i+1));continue}
+    const j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||j.message||("HTTP "+r.status));
+    return j.candidates[0].content.parts.map(p=>p.text||"").join("").trim();
+  }
+  throw new Error("Модель перегружена, попробуй через минуту.");
+}
+function parse(t){
+  const g=t.indexOf("[[GAME]]"),a=t.indexOf("[[ASK]]"),out=[];
+  if(g>=0){const pre=t.slice(0,g).trim();
+    const b=t.slice(g+8).replace(/^\s*```[a-z]*\s*|```\s*$/gi,"").trim();const nl=b.indexOf("\n");
+    let title=(nl>0?b.slice(0,nl):"Игра").replace(/[<>#*`]/g,"").trim(),mp=false;
+    if(/\|\s*multi\s*$/i.test(title)){mp=true;title=title.replace(/\|\s*multi\s*$/i,"").trim()}
+    title=title.slice(0,60)||"Игра";
+    const html=nl>0?b.slice(nl+1).replace(/^\s*```[a-z]*\s*|```\s*$/gi,"").trim():"";
+    if(html.length>50){if(pre)out.push({r:"a",t:pre});out.push({r:"a",g:{id:uid(),title,html,mp}});return out}}
+  if(a>=0){const p=t.slice(a+7).split("|").map(s=>s.trim()).filter(Boolean);if(p.length>=2)return[{r:"a",t:p[0],o:p.slice(1,6)}]}
+  return[{r:"a",t:t.replace(/\[\[(GAME|ASK)\]\]/g,"")}];
+}
+async function send(text){
+  if(busy||!text)return;
+  const inv=text.match(/GF:([0-9a-f-]{36}):([a-z0-9]{6,20})/i);if(inv){runPlayer(inv[1],inv[2],true);return}
+  const c=chat();busy=true;$("#go").disabled=true;
+  c.m.push({r:"u",t:text});if(c.title==="Новый чат")c.title=text.slice(0,32);c.ts=Date.now();save();render();
+  const w=el("div","msg");w.append(el("div","av","⚒"));const b=el("div","b");const d=el("div","dots");d.append(el("i"),el("i"),el("i"));b.append(d);w.append(b);$("#log").append(w);$("#log").scrollTop=1e9;
+  try{const ms=parse(await ask(c));let gm=null;for(const m of ms){c.m.push(m);if(m.g)gm=m.g}
+    save();render();syncChat(c);if(gm){saveGame(gm).catch(()=>{});play(gm)}}
+  catch(e){c.m.push({r:"a",t:"Ошибка: "+(e.message||e)});save();render()}
+  finally{busy=false;$("#go").disabled=false}
+}
+
+/* ---------- интерфейс ---------- */
+function openCfg(msg){$("#cmsg").textContent=msg||"";$("#sync").textContent=syncMsg;$("#keybox").classList.add("on")}
+$("#f").onsubmit=e=>{e.preventDefault();const t=$("#q").value.trim();$("#q").value="";$("#q").style.height="46px";send(t)};
+$("#q").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&matchMedia("(hover:hover)").matches){e.preventDefault();$("#f").requestSubmit()}});
+$("#q").addEventListener("input",e=>{e.target.style.height="46px";e.target.style.height=Math.min(e.target.scrollHeight,120)+"px"});
+$("#menu").onclick=()=>{list();$("#drawer").classList.add("on");$("#shade").classList.add("on")};
+$("#x1").onclick=closeDrawer;$("#shade").onclick=closeDrawer;
+$("#new").onclick=()=>{newChat();closeDrawer()};
+$("#x2").onclick=()=>{$("#player").classList.remove("on");const o=$("#player iframe");if(o)o.remove()};
+$("#cfg").onclick=()=>openCfg("");
+$("#x3").onclick=()=>$("#keybox").classList.remove("on");
+$("#ksave").onclick=()=>{$("#keybox").classList.remove("on")};
+if(!db.cur||!chat())newChat();else render();
+pull();
+}
+function startPlayer(gid,groom,inApp){
+var SB="https://fgibfckpgcanyewpzisi.supabase.co";
+var AK="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZnaWJmY2twZ2Nhbnlld3B6aXNpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwOTE2MzksImV4cCI6MjExMjY2NzYzOX0.Py4RXe3g7nbpoR98CbJu7ONlHquEEfSFPIGk7dCIrU8";
+var $=function(i){return document.getElementById(i)};
+var id=gid,room=groom;
+if(inApp){var x=document.createElement("button");x.textContent="✕";x.style.cssText="position:fixed;top:8px;right:8px;width:44px;padding:10px;z-index:9;opacity:.8";x.onclick=function(){location.reload()};document.body.append(x)}
+var me=Math.random().toString(36).slice(2,10),joined=Date.now(),nick="",html="",title="",frame=null,ch=null,ready=false,playing=false,peer=null,isHost=false;
+
+/* мостик, который получает каждая игра: window.GF */
+var BRIDGE='<script>(function(){var s=null,onS=[],onM=[],onL=[],q=[];function up(o){parent.postMessage(o,"*")}'+
+'function flush(){while(s&&onM.length&&q.length){var m=q.shift();onM.forEach(function(f){f(m.d,m.from)})}}'+
+'window.GF={isHost:false,me:"",myId:"",peer:"",players:[],onStart:function(f){onS.push(f);if(s)f(s)},onMessage:function(f){onM.push(f);flush()},onPeerLeft:function(f){onL.push(f)},send:function(d){up({gf:"send",d:d})}};'+
+'addEventListener("message",function(e){var m=e.data;if(e.source!==parent||!m)return;'+
+'if(m.gf==="start"){s=m.info;GF.isHost=s.isHost;GF.me=s.me;GF.myId=s.myId;GF.peer=s.peer;GF.players=s.players;onS.forEach(function(f){f(s)});flush()}'+
+'if(m.gf==="msg"){q.push(m);flush()}if(m.gf==="left"){GF.players=m.players;onL.forEach(function(f){f(m.id)})}});'+
+'addEventListener("load",function(){up({gf:"ready"})})})();<\/script>';
+var ERR='<script>window.onerror=function(e){parent.postMessage({gf:"err",d:String(e)},"*");var p=document.createElement("pre");p.style.cssText="position:fixed;top:0;left:0;margin:6px;color:#f66;font:12px monospace;z-index:9";p.textContent=String(e);document.body.append(p)};<\/script>';
+
+function say(t){$("t").textContent=t}
+function show(on){$("s").hidden=!on}
+function mount(online){
+  if(frame)frame.remove();
+  var add=ERR+(online?BRIDGE:""),h=/<head[^>]*>/i.test(html)?html.replace(/<head[^>]*>/i,function(m){return m+add}):add+html;
+  frame=document.createElement("iframe");frame.setAttribute("sandbox","allow-scripts allow-pointer-lock");frame.setAttribute("allow","fullscreen");frame.srcdoc=h;
+  document.body.append(frame);
+}
+var list=[],all=[],max=2;
+function button(text,fn){var b=document.createElement("button");b.textContent=text;b.hidden=true;b.onclick=fn;return b}
+var go=button("Начать игру",function(){start()});$("s").append(go);
+var again=button("Новая партия со всеми",function(){ch.send({type:"broadcast",event:"reset",payload:{}});reset("Новая партия")});
+again.style.cssText="position:fixed;bottom:12px;left:12px;width:auto;z-index:9";document.body.append(again);
+function track(){ch.track({id:me,nick:nick,t:joined,ready:ready,playing:playing})}
+function reset(text){playing=false;ready=false;list=[];again.hidden=true;show(true);say(text);$("inv").hidden=false;mount(true);track()}
+function begin(players){
+  if(playing||!players.some(function(p){return p.id===me}))return;
+  playing=true;list=players;isHost=players[0].id===me;show(false);go.hidden=true;
+  var other=players.filter(function(p){return p.id!==me})[0];
+  frame.contentWindow.postMessage({gf:"start",info:{isHost:isHost,me:nick,myId:me,peer:other.name,players:players}},"*");frame.focus();track();
+}
+function start(){
+  var players=all.filter(function(p){return p.ready}).slice(0,max).map(function(p){return {id:p.id,name:p.nick}});
+  if(players.length<2)return;
+  ch.send({type:"broadcast",event:"start",payload:{players:players}});begin(players);
+}
+function sync(){
+  var st=ch.presenceState();all=Object.keys(st).map(function(k){return st[k][st[k].length-1]});
+  all.sort(function(a,b){return (b.playing-a.playing)||(a.t-b.t)||(a.id<b.id?-1:1)});
+  var mine=all.findIndex(function(p){return p.id===me});
+  if(mine<0)return;
+  if(mine>=max){show(true);say("В комнате нет мест.");go.hidden=true;$("inv").hidden=true;if(frame){frame.remove();frame=null;ready=false}return}
+  if(!frame){mount(true)}
+  if(playing){
+    var here=list.filter(function(p){return all.some(function(a){return a.id===p.id})});
+    if(here.length<2||here[0].id!==list[0].id){reset("Игрок вышел. Ждём…");return}
+    list.filter(function(p){return here.indexOf(p)<0}).forEach(function(p){frame.contentWindow.postMessage({gf:"left",id:p.id,players:here},"*")});
+    list=here;
+    again.hidden=!(isHost&&all.some(function(a){return !a.playing}));
+    return;
+  }
+  show(true);
+  if(all.some(function(p){return p.playing})){say("Идёт партия. Подожди, хост добавит тебя.");go.hidden=true;return}
+  var names=all.slice(0,max).map(function(p){return p.nick}).join(", ");
+  var can=all.filter(function(p){return p.ready}).length>=2;
+  say(all.length<2?"Отправь приглашение друзьям.":"В комнате: "+names+(mine===0||max===2?"":". Ждём, пока хост начнёт."));
+  go.hidden=!(mine===0&&max>2&&can);
+  if(mine===0&&max===2&&can)start();
+}
+addEventListener("message",function(e){
+  var m=e.data;if(!frame||e.source!==frame.contentWindow||!m)return;
+  if(m.gf==="err"&&parent!==window)parent.postMessage(m,"*");
+  if(!ch)return;
+  if(m.gf==="ready"){ready=true;track()}
+  if(m.gf==="send"&&playing)ch.send({type:"broadcast",event:"d",payload:{from:me,d:m.d}});
+});
+function join(){
+  nick=$("n").value.trim()||"Игрок";try{localStorage.setItem("gf_nick",nick)}catch(e){}
+  $("n").hidden=$("ok").hidden=true;$("inv").hidden=false;say("Подключаемся…");
+  var sb=supabase.createClient(SB,AK,{auth:{persistSession:false},realtime:{params:{eventsPerSecond:30}}});
+  ch=sb.channel("gf-"+id+"-"+room,{config:{broadcast:{self:false},presence:{key:me}}});
+  ch.on("presence",{event:"sync"},sync)
+    .on("broadcast",{event:"d"},function(p){var x=p.payload;if(frame&&list.some(function(q){return q.id===x.from}))frame.contentWindow.postMessage({gf:"msg",d:x.d,from:x.from},"*")})
+    .on("broadcast",{event:"start"},function(p){begin(p.payload.players)})
+    .on("broadcast",{event:"reset"},function(){reset("Хост начинает новую партию…")})
+    .subscribe(function(s){if(s==="SUBSCRIBED")track();if(s==="CHANNEL_ERROR"||s==="TIMED_OUT"){show(true);say("Нет связи с сервером. Проверь интернет.")}});
+}
+$("ok").onclick=join;
+$("inv").onclick=function(){
+  var web=APP_URL||(/^https?:$/.test(location.protocol)?location.origin+location.pathname:"");
+  var u=inviteText(web,id,room,title);$("l").textContent=u;
+  if(navigator.share)navigator.share({text:u}).catch(function(){});
+  else copyText(u,function(){$("inv").textContent="Приглашение скопировано"});
+};
+
+if(!id||!/^[0-9a-f-]{36}$/i.test(id))say("Неверная ссылка на игру.");
+else fetch(SB+"/rest/v1/rpc/ga_get_game",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+AK,"Content-Type":"application/json"},body:JSON.stringify({p_id:id})})
+.then(function(r){return r.json()}).then(function(j){
+  if(!j||!j[0]||!j[0].html){say("Игра не найдена.");return}
+  html=j[0].html;title=j[0].title;document.title=title+" · GameForge";$("h").textContent=title;max=/\.players\b/.test(html)?8:2;
+  if(!/\bGF\./.test(html)){mount(false);show(false);return}
+  if(!window.supabase){say("Не загрузилась библиотека. Обнови страницу.");return}
+  if(!/^[a-z0-9]{6,20}$/i.test(room||"")){room=Math.random().toString(36).slice(2,10).padEnd(8,"0");history.replaceState(null,"","?g="+id+"&r="+room)}
+  say("Игра с друзьями. Введи ник.");$("n").hidden=$("ok").hidden=false;
+  try{$("n").value=localStorage.getItem("gf_nick")||""}catch(e){}
+}).catch(function(){say("Не удалось загрузить игру. Проверь интернет.")});
+}
+function inviteText(web,id,room,title){return web?web+"?g="+id+"&r="+room:"Сыграем в «"+title+"»? Открой GameForge, вставь это сообщение в чат и нажми ➤\nGF:"+id+":"+room}
+function copyText(t,ok){const old=()=>{const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();const r=document.execCommand("copy");a.remove();if(r)ok()};
+  if(navigator.clipboard)navigator.clipboard.writeText(t).then(ok).catch(old);else old()}
+function runPlayer(id,room,inApp){
+  document.querySelector("style").textContent="\nhtml,body{height:100%;margin:0;background:#14131b;color:#ecebf5;font:16px system-ui,-apple-system,\"Segoe UI\",sans-serif}\n#s{position:fixed;inset:0;z-index:2;background:#14131b;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px}\n#s b{font-size:26px;color:#a99bff}\niframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#000}\n.m{color:#9a98b0;max-width:340px}\ninput,button{font:inherit;border-radius:14px;padding:13px 16px;width:min(300px,100%);box-sizing:border-box;border:1px solid #312f44;background:#1f1e2b;color:#ecebf5;text-align:center}\nbutton{background:#6d5dfc;border:0;color:#fff;font-weight:600;cursor:pointer}\n#l{font-size:12px;color:#a99bff;word-break:break-all;user-select:all;max-width:340px}\n[hidden]{display:none!important}\n";
+  document.body.innerHTML="<div id=\"s\"><b id=\"h\">GameForge</b><div class=\"m\" id=\"t\">Загружаю игру…</div>\n<input id=\"n\" maxlength=\"16\" placeholder=\"Твой ник\" hidden><button id=\"ok\" hidden>Войти в игру</button>\n<button id=\"inv\" hidden>Пригласить друга</button><div id=\"l\"></div></div>";
+  const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
+  s.onload=s.onerror=()=>startPlayer(id,room,inApp);document.head.append(s);
+}
+const Q=new URLSearchParams(location.search);
+if(Q.has("g"))runPlayer(Q.get("g"),Q.get("r"));else startApp();
+</script>
+</body>
+</html>
