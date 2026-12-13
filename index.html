@@ -39,10 +39,25 @@
         .hero h2{margin:6px 0;font-size:24px}
         .hero p{color:var(--mut);margin:0 0 14px}
         .hero .row{justify-content:center}
-        form{display:flex;gap:8px;align-items:flex-end;padding:10px 12px;background:var(--bg)}
-        textarea{flex:1;font:inherit;resize:none;height:46px;max-height:120px;padding:12px 16px;border-radius:24px;border:1.5px solid var(--bd);background:var(--card);color:var(--fg);outline:none}
-        textarea:focus{border-color:var(--a1)}
-        #go{width:46px;height:46px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--a1),var(--a2));color:#fff;font-size:20px;cursor:pointer;flex:none;box-shadow:var(--shadow)}
+        form{padding:8px 12px 10px;background:var(--bg)}
+        .box{position:relative;background:var(--card);border:1.5px solid var(--bd);border-radius:24px;padding:6px 8px 8px;box-shadow:var(--shadow);transition:border-color .15s}
+        .box:focus-within{border-color:var(--a1)}
+        textarea{display:block;width:100%;font:inherit;resize:none;height:46px;max-height:120px;padding:12px 10px 8px;border:0;background:transparent;color:var(--fg);outline:none}
+        .tools{display:flex;align-items:center;gap:6px}
+        #clip{width:38px;height:38px;flex:none;border-radius:50%;border:0;background:transparent;color:var(--fg);font-size:18px;cursor:pointer}
+        #model{margin-left:auto;display:flex;align-items:center;gap:6px;height:38px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:var(--fg);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+        #model span{color:var(--mut);font-weight:400;font-size:12px}
+        #clip:hover,#model:hover,#model[aria-expanded=true]{background:var(--bg)}
+        #menu2{position:absolute;right:0;bottom:calc(100% + 8px);width:min(300px,100%);background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:6px;box-shadow:0 10px 34px rgba(0,0,0,.22);animation:in .15s ease;z-index:10}
+        #menu2[hidden]{display:none}
+        #menu2 button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 12px;border:0;border-radius:14px;background:transparent;color:var(--fg);font:inherit;cursor:pointer}
+        #menu2 button:hover,#menu2 button[aria-checked=true]{background:var(--bg)}
+        #menu2 b{display:block;font-size:15px}
+        #menu2 small{display:block;color:var(--mut);font-size:12.5px;line-height:1.35}
+        #menu2 div{flex:1}
+        #menu2 i{font-style:normal;color:var(--a1);font-weight:700;font-size:17px;visibility:hidden}
+        #menu2 [aria-checked=true] i{visibility:visible}
+        #go{width:40px;height:40px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--a1),var(--a2));color:#fff;font-size:18px;cursor:pointer;flex:none}
         #go:disabled{opacity:.5}
         .ov{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;z-index:20;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
         .ov.on{display:flex}
@@ -64,7 +79,6 @@
         #pics{display:flex;gap:8px;padding:0 12px}
         #pics img{width:56px;height:56px;object-fit:cover;border-radius:10px}
         .ph{display:block;max-width:220px;width:100%;border-radius:12px;margin-top:8px}
-        #clip{height:46px;flex:none;padding:0 12px}
         .pad h3{margin:8px 0 0;font-size:17px}
         .pad>*{flex:none}
         .bar{height:12px;border-radius:9px;background:var(--bd);overflow:hidden}
@@ -79,7 +93,15 @@
 <header><button class="ib" id="menu" type="button">☰</button><b id="title">⚒ GameForge</b><button class="ib" id="cfg" type="button">⚙</button><button class="ib" id="new" type="button">＋</button></header>
 <div id="log"></div>
 <div id="pics"></div>
-<form id="f"><button class="pill" id="clip" type="button">📎</button><input id="file" type="file" accept="image/*" multiple hidden><textarea id="q" rows="1" placeholder="Напиши сообщение…"></textarea><button id="go" type="submit">➤</button></form>
+<form id="f"><div class="box">
+    <div id="menu2" role="menu" hidden>
+        <button type="button" role="menuitemradio" data-m="fast"><div><b>⚡ Hammer Fast</b><small>Для быстрых задач: простые игры, мелкие правки, проверить идею</small></div><i>✓</i></button>
+        <button type="button" role="menuitemradio" data-m="pro"><div><b>🔨 Hammer Pro</b><small>Для сложных и 3D-игр: дольше думает и проверяет, отвечает точнее</small></div><i>✓</i></button>
+    </div>
+    <textarea id="q" rows="1" placeholder="Напиши сообщение…"></textarea>
+    <div class="tools"><button id="clip" type="button" title="Прикрепить фото">📎</button><input id="file" type="file" accept="image/*" multiple hidden>
+        <button id="model" type="button" aria-haspopup="menu" aria-expanded="false"></button><button id="go" type="submit" title="Отправить">➤</button></div>
+</div></form>
 
 <div id="shade"></div>
 <div id="drawer"><header><b>Мои чаты</b><button class="ib" id="x1" type="button">✕</button></header><div id="list"></div></div>
@@ -100,6 +122,8 @@
     const $=s=>document.querySelector(s), sleep=ms=>new Promise(r=>setTimeout(r,ms));
     const MODEL="gemini-3.5-flash", KEY="gagent_v3", KA="gf_auth2";
     let games=[];
+    let mode=ls_mode(), quick=false; // mode: что выбрано, quick: в каком режиме идёт текущая работа
+    function ls_mode(){try{return localStorage.getItem("gf_mode")==="fast"?"fast":"pro"}catch(e){return "pro"}}
     const session=()=>{try{return JSON.parse(localStorage.getItem(KA)||"null")}catch(e){return null}};
     const DBK=()=>KEY+":"+((session()||{}).uid||"");
     const SB="https://fgibfckpgcanyewpzisi.supabase.co";
@@ -238,7 +262,7 @@
     $("#file").onchange=async e=>{for(const f of [...e.target.files].slice(0,3-pics.length)){try{pics.push(await shrink(f))}catch(x){note(x.message)}}e.target.value="";drawPics()};
 
     /* ---------- агент ---------- */
-    const SYS=`Ты GameForge, ИИ-агент, который создаёт браузерные игры: 3D на three.js, 2D на HTML Canvas, а также онлайн-игры для нескольких игроков. Ещё ты отвечаешь на вопросы про создание игр, three.js, HTML/JavaScript, публикацию игр и APK. Отвечай на языке пользователя, дружелюбно и понятно, как хороший помощник: объясняешь, что понял, что будешь делать и почему.
+    const SYS=`Ты Hammer, ИИ-агент приложения GameForge, который создаёт браузерные игры: 3D на three.js, 2D на HTML Canvas, а также онлайн-игры для нескольких игроков. Ещё ты отвечаешь на вопросы про создание игр, three.js, HTML/JavaScript, публикацию игр и APK. Отвечай на языке пользователя, дружелюбно и понятно, как хороший помощник: объясняешь, что понял, что будешь делать и почему.
     Правила:
     1. Приветствия, разговор и вопросы: отвечай обычным текстом. Не создавай игру, пока пользователь явно не попросил. Никогда не показывай код в чате, код видит только приложение.
     2. Если просят создать игру, но не ясно 3D или 2D, задай один вопрос ровно в таком формате и больше ничего не пиши: [[ASK]]Какую игру сделать?|2D (HTML Canvas)|3D (three.js)
@@ -265,6 +289,7 @@
       while(hist.length&&hist[0].role!=="user")hist.shift();
       const last=[...c.m].reverse().find(m=>m.g&&m.g.html),assets=[];
       let sys=SYS;
+      if(quick)sys+="\n\nСейчас режим Hammer Fast, он важнее правил 9, 10 и 11: отвечай быстро, план в 1–2 строки, код простой и компактный, [[TEST]] не добавляй, [[ASSETS]] не проси (всё рисуй сам из фигур).";
       if(last){const code=last.g.html.replace(DATA,d=>{let n=assets.indexOf(d);if(n<0)n=assets.push(d)-1;return "__ASSET"+(n+1)+"__"});
         sys+="\n\nТекущая игра в этом чате (если просят изменить, правь её; метки __ASSETn__ это картинки, сохраняй их как есть):\n"+code}
       const fill=h=>h.replace(/__ASSET(\d+)__/g,(a,n)=>assets[n-1]||a).replace(/__IMG(\d+)__/g,(a,n)=>imgs[n-1]||a);
@@ -284,7 +309,7 @@
       let text=partial||"",done="",added="";
       const fail=(msg)=>{const e=new Error(msg);e.partial=text;return e};
       try{
-        const r=await fetch(SB+"/functions/v1/gemini",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+await token(),"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:hist,think})});
+        const r=await fetch(SB+"/functions/v1/gemini",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+await token(),"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:hist,think,mode:quick?"fast":"pro"})});
         if(!r.ok){const j=await r.json().catch(()=>({}));let m=(j.error&&j.error.message)||j.message||("HTTP "+r.status);if(j.resetAt)m+=" Вернётся: "+when(j.resetAt)+".";const x=fail(m);x.cut=r.status===504||r.status===546;throw x}
         const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
         for(;;){const {value,done:end}=await rd.read();if(end)break;
@@ -368,7 +393,7 @@
       f.srcdoc=/<head[^>]*>/i.test(html)?html.replace(/<head[^>]*>/i,m=>m+add):add+html;document.body.append(f)})}
     /* сначала новое, потом старые проверки, потом случайные нажатия */
     async function verify(g,stage){
-      const tests=[g.test].concat(g.old||[]).filter(Boolean),errs=[];
+      const tests=quick?[]:[g.test].concat(g.old||[]).filter(Boolean),errs=[];
       for(let i=0;i<tests.length;i++){stage(i?"🧪 Проверяю, что старое не сломалось":"🧪 Тестирую новое");errs.push(...(await runOnce(g.html,tests[i])).errs)}
       stage("🎮 Играю и жму кнопки");const last=await runOnce(g.html,"");errs.push(...last.errs);
       return{errs:[...new Set(errs)].slice(0,8),shot:last.shot};
@@ -421,14 +446,14 @@
           c.work=g;save();
           const v=await verify(g,s=>p.stage(s));errs=v.errs;shot=v.shot;
           if(!errs.length){
-            good={g,shot};if(reviewed)break;reviewed=true;
+            good={g,shot};if(quick||reviewed)break;reviewed=true;
             p.stage("🧐 Перечитываю код и ищу баги");
             const r=await improve(c,g,"[Автопроверка] Ошибок при запуске нет, на картинке экран игры. Внимательно перечитай текущий код: всё ли из моей просьбы сделано и работает, нет ли багов, не сломано ли старое. Если всё хорошо, ответь только [[OK]]. Иначе исправь через [[PATCH]] и добавь [[TEST]].",shot,p);
             if(!r.g)break;g=r.g;continue;
           }
-          if(fixes>=MAX_FIX)break;fixes++;
-          p.stage("🔧 Чиню найденное ("+fixes+" из "+MAX_FIX+")");
-          const r=await improve(c,g,"[Автопроверка] Нашлись проблемы:\n- "+errs.join("\n- ")+"\nНайди причину и исправь через [[PATCH]], не ломая остальное, затем добавь [[TEST]]. Если неверен сам тест, а игра в порядке, верни только исправленный [[TEST]]."+note,shot,p);
+          const max=quick?1:MAX_FIX;if(fixes>=max)break;fixes++;
+          p.stage("🔧 Чиню найденное ("+fixes+" из "+max+")");
+          const r=await improve(c,g,"[Автопроверка] Нашлись проблемы:\n- "+errs.join("\n- ")+"\nНайди причину и исправь через [[PATCH]], не ломая остальное"+(quick?".":", затем добавь [[TEST]]. Если неверен сам тест, а игра в порядке, верни только исправленный [[TEST]].")+note,shot,p);
           note="";if(r.g)g=r.g;else note="\nПрошлая правка не вставилась: если не уверен в точном куске, верни весь код через [[GAME]].";
         }
       }catch(e){stopped=String(e.message||e)}
@@ -445,11 +470,11 @@
     async function finish(c,g,p){
       const r=await polish(c,g,p);delete c.work;
       if(r.ok){await deliver(c,r.g,p);
-        c.m.push({r:"a",t:"Проверил игру: тесты и пробные нажатия прошли без ошибок"+(r.fixes?", перед этим сам исправил найденное":"")+".",img:r.shot?[r.shot]:undefined,shot:1})}
+        c.m.push({r:"a",t:(quick?"Проверил запуск и пробные нажатия: ошибок нет":"Проверил игру: тесты и пробные нажатия прошли без ошибок")+(r.fixes?", перед этим сам исправил найденное":"")+".",img:r.shot?[r.shot]:undefined,shot:1})}
       else c.m.push({r:"a",draft:r.g,t:"Игру пока не отдаю: "+(r.stopped?"проверка прервалась. "+r.stopped:"не всё смог исправить.")+(r.errs.length?"\nОсталось:\n- "+r.errs.join("\n- "):"")+(r.g.prev?"\nПрошлая версия не тронута.":"")});
     }
     async function work(c,job){
-      busy=true;$("#go").disabled=true;const p=progress();
+      busy=true;quick=mode==="fast";$("#go").disabled=true;const p=progress();
       try{await job(p)}
       finally{delete c.pend;save();syncChat(c);p.stop();busy=false;$("#go").disabled=false;render()}
     }
@@ -461,7 +486,8 @@
       const line=res.body.slice(i+10).trim().split("\n")[0];
       const items=line.split("|").map(s=>{const n=s.indexOf(":");return{type:s.slice(0,n).trim(),q:s.slice(n+1).split(";").map(x=>x.trim()).filter(Boolean)}}).filter(x=>x.q.length&&/^(model|character|sound)$/.test(x.type));
       p.stage("🔎 Ищу модели и звуки");
-      let r={found:[],notes:[]};try{r=await api({action:"assets",items})}catch(e){r.notes=["поиск не работает: "+e.message]}
+      let r={found:[],notes:[]};if(quick)r.notes=["в режиме Fast готовые файлы не ищутся"];
+      else try{r=await api({action:"assets",items})}catch(e){r.notes=["поиск не работает: "+e.message]}
       const list=r.found.map(a=>"- "+a.type+" по запросу «"+a.query+"»"+(a.query!==a.wanted?" (точного «"+a.wanted+"» нет)":"")+": "+a.title+" "+a.url+(a.animations.length?" анимации: "+a.animations.join(", "):"")).join("\n");
       const u={r:"u",check:1,t:"[Материалы]\n"+(list||"ничего не найдено")+(r.notes.length?"\n"+r.notes.join("\n"):"")+"\nТеперь сделай, что я просил. [[ASSETS]] больше не пиши. Чего не нашлось, нарисуй сам и честно скажи об этом."};
       const next=await askAll({m:c.m.concat({r:"a",t:res.body.slice(i)},u)},"",t=>p.text(t));
@@ -550,16 +576,19 @@
       }catch(e){box.replaceChildren(el("div","mut","Не загрузилось: "+e.message))}
       const out=btn("Выйти из аккаунта");sure(out,async()=>logout());box.append(out);
     }
-    async function admin(a){
+    async function admin(a,msg){
       const box=$("#cfgbox");a.disabled=true;
-      try{const {users}=await api({action:"admin_list"});box.replaceChildren(el("h3",null,"Пользователи: "+users.length));
+      try{const {users,all_limit}=await api({action:"admin_list"});box.replaceChildren(el("h3",null,"Пользователи: "+users.length));
+        if(all_limit)box.append(el("div","mut","Все вместе сегодня: "+users.reduce((s,p)=>s+p.day,0)+" из "+all_limit+". Личный лимит действует, пока не кончился общий. Неделя тоже потолок: поднимай оба числа."));
+        if(msg)box.append(el("div",null,msg));
         const back=btn("← Назад");back.onclick=openCfg;box.prepend(back);
         for(const p of users){const c=el("div","card"),row=el("div","row");
           const num=(label,v)=>{const w=el("label","mut",label),i=el("input");i.type="number";i.value=v;w.append(i);row.append(w);return i};
           c.append(el("b",null,p.name+(p.blocked?" 🚫":"")),el("div","mut","сегодня "+p.day+", неделя "+p.week));
           const d=num("в день",p.day_limit),w=num("в неделю",p.week_limit),pw=el("input");pw.placeholder="Новый пароль (если забыл)";
           let blocked=p.blocked;const save_=btn("Сохранить"," f"),blk=btn(blocked?"Разблокировать":"Заблокировать");
-          const put=async()=>{await api({action:"admin_set",uid:p.uid,day:d.value,week:w.value,blocked});if(pw.value)await api({action:"admin_password",uid:p.uid,password:pw.value});await admin(a)};
+          const put=async()=>{const s=await api({action:"admin_set",uid:p.uid,day:d.value,week:w.value,blocked});if(pw.value)await api({action:"admin_password",uid:p.uid,password:pw.value});
+            await admin(a,s.saved?"✓ "+p.name+": в день "+s.saved.day_limit+", в неделю "+s.saved.week_limit:"Отправлено, но сервер старый: обнови функцию gemini.")};
           sure(blk,async()=>{blocked=!blocked;await put()});save_.onclick=()=>put().catch(e=>{save_.textContent=e.message});
           const r2=el("div","row");r2.append(save_,blk);c.append(row,pw,r2);box.append(c)}
       }catch(e){box.append(el("div","mut",e.message))}
@@ -572,6 +601,15 @@
     }
 
     /* ---------- интерфейс ---------- */
+    const NAMES={fast:"Fast",pro:"Pro"}, menu=$("#menu2"), mb=$("#model");
+    function openMenu(on){menu.hidden=!on;mb.setAttribute("aria-expanded",on)}
+    function drawModes(){mb.replaceChildren("Hammer "+NAMES[mode],el("span",null,"▼"));
+      for(const b of menu.querySelectorAll("button"))b.setAttribute("aria-checked",b.dataset.m===mode)}
+    mb.onclick=()=>openMenu(menu.hidden);
+    for(const b of menu.querySelectorAll("button"))b.onclick=()=>{mode=b.dataset.m;ls.set("gf_mode",mode);drawModes();openMenu(false)};
+    document.addEventListener("click",e=>{if(!menu.contains(e.target)&&!mb.contains(e.target))openMenu(false)});
+    document.addEventListener("keydown",e=>{if(e.key==="Escape")openMenu(false)});
+    drawModes();
     $("#f").onsubmit=e=>{e.preventDefault();if(busy)return;const t=$("#q").value.trim();$("#q").value="";$("#q").style.height="46px";send(t)};
     $("#q").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&matchMedia("(hover:hover)").matches){e.preventDefault();$("#f").requestSubmit()}});
     $("#q").addEventListener("input",e=>{e.target.style.height="46px";e.target.style.height=Math.min(e.target.scrollHeight,120)+"px"});
