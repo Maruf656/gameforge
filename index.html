@@ -59,6 +59,14 @@
         #menu2 [aria-checked=true] i{visibility:visible}
         #go{width:40px;height:40px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--a1),var(--a2));color:#fff;font-size:18px;cursor:pointer;flex:none}
         #go:disabled{opacity:.5}
+        #icondlg{position:fixed;inset:0;z-index:40;background:#0009;display:flex;align-items:center;justify-content:center;padding:16px}
+        .sheet{width:100%;max-width:340px;max-height:100%;overflow-y:auto;background:var(--bg);border:1px solid var(--bd);border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:10px;text-align:center}
+        .sheet>*{flex:none}
+        .sheet img,.noicon{width:128px;height:128px;border-radius:28px;align-self:center;object-fit:cover}
+        .noicon{display:flex;align-items:center;justify-content:center;font-size:56px;background:var(--card);border:1.5px dashed var(--bd)}
+        .noicon[hidden],.sheet img[hidden]{display:none}
+        .sheet .mut:empty{display:none}
+        .sheet .pill:disabled{opacity:.5}
         .ov{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;z-index:20;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
         .ov.on{display:flex}
         #player iframe{flex:1;border:0;width:100%;background:#000}
@@ -211,7 +219,7 @@
           const d=el("div","game"),t=el("div");t.append(el("div","t",m.g.title),el("div","s",m.g.mp?"Онлайн-игра с друзьями":"Игра готова"));
           const r=el("div","row");
           const mk=(txt,f,cls)=>{const b=el("button","pill"+(cls||""),txt);b.type="button";b.onclick=()=>f(m.g,r);r.append(b)};
-          mk("▶ Играть",play," f");if(m.g.prev||m.g.has)mk("↩ Прошлая версия",rollback);mk("🔗 Ссылка",share);mk("💡 Идеи",()=>send("Предложи идеи, как улучшить игру «"+m.g.title+"»"));
+          mk("▶ Играть",play," f");if(m.g.prev||m.g.has)mk("↩ Прошлая версия",rollback);mk("🔗 Ссылка",share);mk("📲 На экран",toHome);mk("💡 Идеи",()=>send("Предложи идеи, как улучшить игру «"+m.g.title+"»"));
           t.append(r);d.append(el("div","ic",m.g.mp?"🌐":"🎮"),t);log.append(d);return;
         }
         log.append(bubble(m,i===c.m.length-1));
@@ -248,6 +256,53 @@
       if(navigator.share){try{await navigator.share({text});return}catch(e){}}
       copyText(text,()=>note("Приглашение скопировано, отправь другу:",row));
       note(text,row,"lnk");
+    }
+
+    /* на главный экран: сначала значок (своё фото или рисует ИИ), потом страница игры с кнопкой «Добавить» */
+    const loadImg=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error("не удалось открыть картинку"));i.src=src});
+    async function square(src){const i=await loadImg(src),c=document.createElement("canvas"),w=i.naturalWidth||512,h=i.naturalHeight||512,m=Math.min(w,h);c.width=c.height=256;
+      c.getContext("2d").drawImage(i,(w-m)/2,(h-m)/2,m,m,0,0,256,256);return c.toDataURL("image/jpeg",.85)}
+    async function drawIcon(g){
+      const sys="Ты художник значков для мобильных игр. Ответь ТОЛЬКО одним SVG без markdown и пояснений: <svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 512 512\">. Фон на весь квадрат без скруглений, один крупный главный предмет или герой игры по центру, яркие цвета, градиенты, объём и тени. Без текста, без внешних ссылок и картинок.";
+      const code=g.html.replace(DATA,"").replace(/<meta name="gf-icon"[^>]*>/i,"").slice(0,6000);
+      const r=await fetch(SB+"/functions/v1/gemini",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+await token(),"Content-Type":"application/json"},body:JSON.stringify({mode:"fast",systemInstruction:{parts:[{text:sys}]},contents:[{role:"user",parts:[{text:"Значок для игры «"+g.title+"». Начало её кода:\n"+code}]}]})});
+      if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error((j.error&&j.error.message)||"HTTP "+r.status)}
+      let t="";for(const l of (await r.text()).split("\n")){if(!l.startsWith("data:"))continue;try{t+=((JSON.parse(l.slice(5)).candidates[0].content.parts)||[]).filter(p=>!p.thought).map(p=>p.text||"").join("")}catch(e){}}
+      const svg=t.match(/<svg[\s\S]*<\/svg>/i);if(!svg)throw new Error("значок не получился, попробуй ещё раз");
+      return square("data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg[0]));
+    }
+    async function toHome(g,row){
+      if(!g.html){try{const r=await rest("ga_games?id=eq."+g.id+"&select=html");if(r&&r[0])g.html=r[0].html}catch(e){}}
+      if(!g.html){note("Не удалось загрузить игру.",row);return}
+      const inApp=/GameForgeApp/.test(navigator.userAgent),web=playBase();if(!web&&!inApp){note("Открой GameForge в браузере, чтобы добавить игру на экран.",row);return}
+      iconDialog(g,web,inApp);
+    }
+    function iconDialog(g,web,inApp){
+      let icon=iconOf(g.html),working=false;
+      const ov=el("div");ov.id="icondlg";const card=el("div","sheet"),img=el("img"),empty=el("div","noicon","🎮"),msg=el("div","mut"),hint=el("div","mut");
+      const name=el("input");name.id="appname";name.maxLength=30;name.placeholder="Название игры";name.value=nameOf(g.html)||g.title;
+      const file=el("input");file.type="file";file.accept="image/*";file.hidden=true;
+      const up=btn("📷 Загрузить фото"),gen=btn("✨ Сгенерировать"),add=btn("📲 Добавить на главный экран"," f"),close=btn("Отмена");
+      const ready=()=>{const need=[!name.value.trim()&&"название",!icon&&"значок"].filter(Boolean);add.disabled=working||need.length>0;hint.textContent=need.length?"Осталось добавить: "+need.join(" и "):""};
+      const show=()=>{img.hidden=!icon;empty.hidden=!!icon;if(icon)img.src=icon;gen.textContent=icon?"✨ Сгенерировать другой":"✨ Сгенерировать";ready()};
+      name.oninput=ready;
+      const busyNow=on=>{working=on;up.disabled=gen.disabled=on;ready()};
+      up.onclick=()=>file.click();
+      file.onchange=async()=>{const f=file.files[0];if(!f)return;const u=URL.createObjectURL(f);try{icon=await square(u);msg.textContent="";show()}catch(e){msg.textContent=e.message}URL.revokeObjectURL(u);file.value=""};
+      gen.onclick=async()=>{busyNow(true);msg.textContent="Hammer рисует значок…";try{icon=await drawIcon(g);msg.textContent="Готово. Не нравится? Сгенерируй другой.";show()}catch(e){msg.textContent=e.message}busyNow(false)};
+      add.onclick=async()=>{if(working)return;busyNow(true);msg.textContent="Сохраняю…";const old=g.html;
+        try{g.html=withMeta(withIcon(g.html,icon),"gf-name",name.value.trim());// связь может мигнуть: пробуем три раза
+          for(let n=1;;n++){try{await saveGame(g);if(!games.some(x=>x.id===g.id))games.push({id:g.id,title:g.title});break}
+            catch(e){if(/GAME_LIMIT/.test(e.message))throw e;
+              if(n<3){await sleep(1200);continue}
+              // в приложении значок уходит прямо в Android, а сама игра уже лежит на сервере
+              if(inApp&&games.some(x=>x.id===g.id))break;throw e}}
+          save();link(g);
+          if(inApp){ov.remove();location.href="gfapp://shortcut?id="+g.id+(g.mp?"&r="+g.room:"")+"&name="+encodeURIComponent(name.value.trim())+"&icon="+encodeURIComponent(icon)}
+          else location.assign(web+"?g="+g.id+(g.mp?"&r="+g.room:"")+"&add=1")}
+        catch(e){g.html=old;msg.textContent=/GAME_LIMIT/.test(e.message)?"У тебя уже 5 игр: удали ненужную в ⚙.":(/fetch/i.test(e.message)?"Нет связи с сервером. Проверь интернет и нажми ещё раз.":"Не удалось сохранить: "+String(e.message||e).slice(0,120));busyNow(false)}};
+      close.onclick=()=>ov.remove();
+      card.append(el("b",null,"Добавить на главный экран"),name,img,empty,up,gen,el("div","mut","Генерация тратит 1 попытку лимита"),msg,hint,add,close,file);ov.append(card);document.body.append(ov);show();
     }
 
     /* ---------- фото ---------- */
@@ -519,6 +574,7 @@
           if(!found)return;
           const lg=res.lg,g=found.g;
           if(lg){g.id=lg.id;g.room=lg.room;g.prev=lg.html;g.old=[lg.test].concat(lg.old||[]).filter(Boolean).slice(0,2)}
+          const ic=iconOf(lg&&lg.html),nm=nameOf(lg&&lg.html);if(ic)g.html=withIcon(g.html,ic);if(nm)g.html=withMeta(g.html,"gf-name",nm);
           g.test=test;g.html=credit(g.html,[...new Set(creditsOf(lg&&lg.html).concat(credits))]);delete c.pend;save();
           await finish(c,g,p);
         }catch(e){
@@ -626,6 +682,30 @@
     loadGames().catch(()=>{});
     pull();
     }
+    /* ярлык игры: своё имя, значок и адрес для каждой игры */
+    let installEvent=null;
+    addEventListener("beforeinstallprompt",e=>{if(!new URLSearchParams(location.search).has("g"))return;e.preventDefault();installEvent=e});
+    function icon(size,letter){const c=document.createElement("canvas");c.width=c.height=size;const x=c.getContext("2d"),g=x.createLinearGradient(0,0,size,size);
+      g.addColorStop(0,"#6d5dfc");g.addColorStop(1,"#b45cff");x.fillStyle=g;x.fillRect(0,0,size,size);
+      x.fillStyle="#fff";x.font="bold "+Math.round(size*.5)+"px system-ui,sans-serif";x.textAlign="center";x.textBaseline="middle";x.fillText(letter,size/2,size*.53);return c.toDataURL("image/png")}
+    function addTag(tag,attrs){const e=document.createElement(tag);for(const k in attrs)e.setAttribute(k,attrs[k]);document.head.append(e)}
+    async function shortcut(title,own){
+      const url=location.href,letter=(Array.from(title.trim())[0]||"G").toUpperCase();let big=icon(512,letter),small=icon(192,letter);
+      if(own)try{const i=await new Promise((ok,no)=>{const x=new Image();x.onload=()=>ok(x);x.onerror=no;x.src=own});
+        const fit=n=>{const c=document.createElement("canvas");c.width=c.height=n;c.getContext("2d").drawImage(i,0,0,n,n);return c.toDataURL("image/png")};big=fit(512);small=fit(192)}catch(e){}
+      addTag("link",{rel:"manifest",href:"data:application/manifest+json,"+encodeURIComponent(JSON.stringify({id:url,name:title,short_name:title.slice(0,12),start_url:url,scope:url.split("?")[0],display:"standalone",background_color:"#14131b",theme_color:"#14131b",icons:[{src:small,sizes:"192x192",type:"image/png"},{src:big,sizes:"512x512",type:"image/png"}]}))});
+      addTag("link",{rel:"apple-touch-icon",href:small});addTag("meta",{name:"apple-mobile-web-app-title",content:title});
+      addTag("meta",{name:"apple-mobile-web-app-capable",content:"yes"});addTag("meta",{name:"mobile-web-app-capable",content:"yes"});
+    }
+    function homeHelp(title){
+      const ios=/iPhone|iPad|iPod/.test(navigator.userAgent),box=document.createElement("div"),text=document.createElement("div");
+      box.id="add";box.style.cssText="position:fixed;left:12px;right:12px;bottom:12px;margin:auto;max-width:380px;z-index:10;background:#1f1e2b;border:1px solid #312f44;border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center;box-shadow:0 10px 34px #0008";
+      text.textContent="«"+title+"» на главный экран: "+(ios?"нажми «Поделиться», затем «На экран „Домой“».":"открой меню браузера ⋮ и выбери «Добавить на главный экран».");
+      const install=document.createElement("button");install.textContent="📲 Добавить";install.onclick=async()=>{if(!installEvent)return;installEvent.prompt();await installEvent.userChoice;installEvent=null;box.remove()};
+      const close=document.createElement("button");close.textContent="Закрыть";close.style.background="#312f44";close.onclick=()=>box.remove();
+      const ready=()=>{install.hidden=!installEvent};ready();addEventListener("beforeinstallprompt",ready);
+      box.append(text,install,close);document.body.append(box);
+    }
     function startPlayer(gid,groom,inApp){
     var SB="https://fgibfckpgcanyewpzisi.supabase.co";
     var AK="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZnaWJmY2twZ2Nhbnlld3B6aXNpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwOTE2MzksImV4cCI6MjExMjY2NzYzOX0.Py4RXe3g7nbpoR98CbJu7ONlHquEEfSFPIGk7dCIrU8";
@@ -724,13 +804,23 @@
     .then(function(r){return r.json()}).then(function(j){
       if(!j||!j[0]||!j[0].html){say("Игра не найдена.");return}
       html=j[0].html;title=j[0].title;document.title=title+" · GameForge";$("h").textContent=title;max=/\.players\b/.test(html)?8:2;
-      if(!/\bGF\./.test(html)){mount(false);show(false);return}
+      const solo=!/\bGF\./.test(html);
+      if(!solo&&!/^[a-z0-9]{6,20}$/i.test(room||"")){room=Math.random().toString(36).slice(2,10).padEnd(8,"0");history.replaceState(null,"","?g="+id+"&r="+room)}
+      if(!inApp){const q=new URLSearchParams(location.search),add=q.has("add");
+        if(add){q.delete("add");history.replaceState(null,"","?"+q)}
+        const label=nameOf(html)||title;document.title=label;shortcut(label,iconOf(html));if(add)homeHelp(label)}
+      if(solo){mount(false);show(false);return}
       if(!window.supabase){say("Не загрузилась библиотека. Обнови страницу.");return}
-      if(!/^[a-z0-9]{6,20}$/i.test(room||"")){room=Math.random().toString(36).slice(2,10).padEnd(8,"0");history.replaceState(null,"","?g="+id+"&r="+room)}
       say("Игра с друзьями. Введи ник.");$("n").hidden=$("ok").hidden=false;
       try{$("n").value=localStorage.getItem("gf_nick")||""}catch(e){}
     }).catch(function(){say("Не удалось загрузить игру. Проверь интернет.")});
     }
+    const metaText=t=>String(t).replace(/[<>"&]/g,"").slice(0,30);
+    function nameOf(html){const m=(html||"").match(/<meta name="gf-name" content="([^"<>]*)">/);return m?m[1]:""}
+    function withMeta(html,key,value){const tag='<meta name="'+key+'" content="'+(key==="gf-name"?metaText(value):value)+'">',clean=html.replace(new RegExp('<meta name="'+key+'"[^>]*>',"gi"),"");
+      return /<head[^>]*>/i.test(clean)?clean.replace(/<head[^>]*>/i,m=>m+tag):clean.replace(/^(\s*<!doctype[^>]*>)?/i,m=>m+tag)}
+    function iconOf(html){const m=(html||"").match(/<meta name="gf-icon" content="(data:image\/jpeg;base64,[A-Za-z0-9+\/=]+)">/);return m?m[1]:""}
+    function withIcon(html,data){return withMeta(html,"gf-icon",data)}
     function inviteText(web,id,room,title){return web?web+"?g="+id+"&r="+room:"Сыграем в «"+title+"»? Открой GameForge, вставь это сообщение в чат и нажми ➤\nGF:"+id+":"+room}
     function copyText(t,ok){const old=()=>{const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();const r=document.execCommand("copy");a.remove();if(r)ok()};
       if(navigator.clipboard)navigator.clipboard.writeText(t).then(ok).catch(old);else old()}
