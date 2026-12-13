@@ -143,7 +143,7 @@
     const UP={Prefer:"resolution=merge-duplicates,return=minimal"};
     async function saveGame(g){await rest("ga_games",{method:"POST",headers:UP,body:JSON.stringify(Object.assign({id:g.id,title:g.title,html:g.html,multiplayer:!!g.mp},g.prev?{prev_html:g.prev}:{}))})}
     let tm;function syncChat(c){clearTimeout(tm);tm=setTimeout(async()=>{try{
-      await rest("ga_chats",{method:"POST",headers:UP,body:JSON.stringify({id:c.id,title:c.title,updated_at:new Date().toISOString(),messages:c.m.map(m=>m.g?{r:m.r,g:{id:m.g.id,title:m.g.title,mp:m.g.mp,room:m.g.room,has:!!(m.g.prev||m.g.has)}}:m)})});
+      await rest("ga_chats",{method:"POST",headers:UP,body:JSON.stringify({id:c.id,title:c.title,updated_at:new Date().toISOString(),messages:c.m.map(m=>m.draft?{r:m.r,t:m.t}:m.g?{r:m.r,g:{id:m.g.id,title:m.g.title,mp:m.g.mp,room:m.g.room,test:m.g.test,old:m.g.old,has:!!(m.g.prev||m.g.has)}}:m)})});
       syncMsg="Синхронизация работает ✓"}catch(e){syncMsg="Ошибка синхронизации: "+String(e.message||e).slice(0,160)}},900)}
     async function pull(){try{const rows=await rest("ga_chats?select=id,title,messages,updated_at&order=updated_at.desc");
       for(const r of rows||[])if(!db.chats.find(c=>c.id===r.id))db.chats.push({id:r.id,title:r.title,m:r.messages||[],ts:Date.parse(r.updated_at)});
@@ -169,6 +169,7 @@
       const b=el("div","b",m.t);
       if(m.img)for(const s of m.img){const i=el("img","ph");i.src=s;b.append(i)}
       if(m.res){const r=el("div","row"),p=el("button","pill f",m.res.partial.length>100?"▶ Продолжить":"↻ Повторить");p.type="button";p.onclick=()=>resume(chat(),m);r.append(p);b.append(r)}
+      if(m.draft){const r=el("div","row");for(const [txt,f,cls] of [["🔧 Продолжить чинить",keepFixing," f"],["Всё равно показать",showDraft,""]]){const p=el("button","pill"+cls,txt);p.type="button";p.onclick=()=>f(chat(),m);r.append(p)}b.append(r)}
       if(m.o&&m.o.length&&last){const r=el("div","row");for(const o of m.o){const p=el("button","pill",o);p.type="button";p.onclick=()=>send(o,o.startsWith("👀")?m.img:null);r.append(p)}b.append(r)}
       w.append(b);return w;
     }
@@ -242,11 +243,15 @@
     1. Приветствия, разговор и вопросы: отвечай обычным текстом. Не создавай игру, пока пользователь явно не попросил. Никогда не показывай код в чате, код видит только приложение.
     2. Если просят создать игру, но не ясно 3D или 2D, задай один вопрос ровно в таком формате и больше ничего не пиши: [[ASK]]Какую игру сделать?|2D (HTML Canvas)|3D (three.js)
     Вариантов 2–4, один вопрос за раз, спрашивай только то, чего не хватает. Если 2D/3D понятно из сообщения (или игра онлайн-настольная вроде бильярда, шахмат), не спрашивай.
-    3. Когда всё ясно, создай игру. Ответ: сначала 4–8 строк обычным текстом: как понял задачу, план по шагам, управление, затем [[GAME]]Название игры (одна строка; для онлайн-игры допиши |multi), затем с новой строки полный HTML-документ (<!doctype html>…) без markdown. Один файл. 3D: three.js r128 через <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>. 2D: чистый canvas. Игра на весь экран, подстраивается под окно, управление клавиатурой и касаниями, счёт и перезапуск. Не используй localStorage, fetch и внешние файлы, кроме перечисленных библиотек.
+    3. Когда всё ясно, создай игру. Ответ: сначала 4–8 строк обычным текстом: как понял задачу, план по шагам, управление, затем [[GAME]]Название игры (одна строка; для онлайн-игры допиши |multi), затем с новой строки полный HTML-документ (<!doctype html>…) без markdown. Один файл. 3D: three.js r128 через <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>. 2D: чистый canvas. Игра на весь экран, подстраивается под окно, управление клавиатурой и касаниями, счёт и перезапуск. Не используй localStorage, fetch и внешние файлы, кроме перечисленных библиотек и файлов из раздела [Материалы].
     4. Онлайн-игры (когда просят играть с другом, друзьями, онлайн, мультиплеер), название с |multi. Сеть уже готова: глобальный объект GF подключается приложением сам. НЕ подключай Supabase, не делай ник, комнаты и экран ожидания. API: GF.onStart(info=>{}), где info.players — массив {id,name} всех игроков (от 2 до 8, первый — хост), info.myId, info.isHost; GF.send(объект) — отправить всем остальным; GF.onMessage((объект,fromId)=>{}); GF.onPeerLeft(id=>{}). Игра должна работать для любого числа игроков из info.players; только для строго двоих (шахматы, бильярд) не используй слово players, а бери info.peer (ник соперника). Начинай партию внутри onStart, обработчики регистрируй сразу. Хост считает состояние и рассылает его (не чаще 10 раз в секунду, в пошаговой игре после каждого хода), остальные шлют только свои действия. Не выдумывай другие методы GF.
     5. Идеи: если пользователь просит идеи или хочет улучшить игру, предложи 3 идеи так: [[ASK]]Что добавить?|идея 1|идея 2|идея 3|Ничего не надо . Вноси изменения только после выбора пользователя, не раньше.
     6. Если пользователь прислал фото: если это образец экрана или меню, повтори расположение, цвета и стиль как можно точнее; если это персонаж или предмет для игры, используй саму картинку, написав в коде строку __IMG1__ (вторая __IMG2__) вместо адреса, например img.src=\"__IMG1__\", и анимируй его кодом (наклон, сжатие, прыжок, поворот). Не выписывай base64 сам.
-    7. Если просят изменить текущую игру, то для небольших изменений НЕ переписывай всё: дай короткий план, затем строку [[PATCH]]Название игры, затем один или несколько блоков ровно такого вида:\n<<<<<<< SEARCH\nточный кусок из текущего кода\n=======\nновый кусок\n>>>>>>> REPLACE\nКусок после SEARCH должен дословно, с теми же пробелами, встречаться в коде ровно один раз. Только при большой переделке верни полный код в формате [[GAME]].\n8. В одном чате один проект с одной игрой: изменения заменяют её. Если просят совсем другую игру, посоветуй нажать ＋ и создать новый чат.`;
+    7. Если просят изменить текущую игру, то для небольших изменений НЕ переписывай всё: дай короткий план, затем строку [[PATCH]]Название игры, затем один или несколько блоков ровно такого вида:\n<<<<<<< SEARCH\nточный кусок из текущего кода\n=======\nновый кусок\n>>>>>>> REPLACE\nКусок после SEARCH должен дословно, с теми же пробелами, встречаться в коде ровно один раз. Только при большой переделке верни полный код в формате [[GAME]].\n8. В одном чате один проект с одной игрой: изменения заменяют её. Если просят совсем другую игру, посоветуй нажать ＋ и создать новый чат.
+    9. Качество важнее скорости: пользователь готов ждать. Перед кодом продумай механику, крайние случаи, управление пальцем и клавиатурой. Меняя игру, не ломай то, что уже работает. При ошибке ищи причину, а не заплатку.
+    10. После кода игры или после блоков правки ВСЕГДА добавляй строку [[TEST]] и JavaScript без markdown: это тело async-функции, которая проверяет игру. Сначала проверь то, что добавил или изменил сейчас, потом главное: старт, управление, очки, победу или проигрыш, перезапуск. Доступно: await T.wait(мс); await T.key("ArrowLeft",мс); await T.tap(x,y); await T.click("текст кнопки"); T.assert(условие,"что сломано"). Переменные и функции верхнего уровня игры видны по именам, поэтому держи состояние игры в них и не используй type="module". Тест идёт на свежезапущенной игре, не дольше 10 секунд и не зависит от случайности.
+    11. Готовые 3D-модели и звуки. Если для новой вещи в игре они нужны (машина, персонаж, здание, звук мотора) и их ещё нет в коде, сначала ответь ТОЛЬКО строкой вида [[ASSETS]]model:opel car;car|character:athlete;man|sound:opel engine;car engine. Не больше 4 штук. Слова на английском; через ; запасные варианты от точного к общему. character это персонаж со скелетом и анимациями. Приложение найдёт файлы и пришлёт ссылки. Если пользователь просит лоу-поли или простую фигуру, можешь собрать модель сам из примитивов three.js.
+    12. Модели .glb грузи через <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"><\/script>, анимации через THREE.AnimationMixer по именам из списка. Подбери масштаб по THREE.Box3 и поверни модель по ходу движения, добавь свет. Пока грузится, показывай «Загрузка…»; если не загрузилось, вызови console.error и нарисуй простую замену. Звук включай после первого нажатия игрока.`;
 
     const DATA=/data:image\/[a-z]+;base64,[A-Za-z0-9+\/=]+/g;
     function build(c){
@@ -273,14 +278,14 @@
       return at+" (через "+(min>=60?Math.floor(min/60)+" ч "+min%60+" мин":min+" мин")+")"}
     function join(a,b){b=b.replace(/^\s*```[a-z]*\n?/i,"");for(let n=Math.min(200,a.length,b.length);n>8;n--)if(a.endsWith(b.slice(0,n)))return a+b.slice(n);return a+b}
 
-    async function ask(c,partial,onText){
+    async function ask(c,partial,onText,think){
       const {sys,hist,fill,lg,code}=build(c);
       if(partial)hist.push({role:"model",parts:[{text:partial}]},{role:"user",parts:[{text:"Ответ оборвался. Продолжи ровно с того символа, на котором остановился. Ничего не повторяй, не извиняйся и не начинай заново."}]});
       let text=partial||"",done="",added="";
       const fail=(msg)=>{const e=new Error(msg);e.partial=text;return e};
       try{
-        const r=await fetch(SB+"/functions/v1/gemini",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+await token(),"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:hist})});
-        if(!r.ok){const j=await r.json().catch(()=>({}));let m=(j.error&&j.error.message)||j.message||("HTTP "+r.status);if(j.resetAt)m+=" Вернётся: "+when(j.resetAt)+".";throw fail(m)}
+        const r=await fetch(SB+"/functions/v1/gemini",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+await token(),"Content-Type":"application/json"},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:hist,think})});
+        if(!r.ok){const j=await r.json().catch(()=>({}));let m=(j.error&&j.error.message)||j.message||("HTTP "+r.status);if(j.resetAt)m+=" Вернётся: "+when(j.resetAt)+".";const x=fail(m);x.cut=r.status===504||r.status===546;throw x}
         const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
         for(;;){const {value,done:end}=await rd.read();if(end)break;
           buf+=dec.decode(value,{stream:true});const lines=buf.split("\n");buf=lines.pop();
@@ -289,8 +294,8 @@
             added+=((k.content&&k.content.parts)||[]).filter(p=>!p.thought).map(p=>p.text||"").join("");
             if(k.finishReason)done=k.finishReason;
             text=partial?join(partial,added):added;onText(text)}}
-      }catch(e){throw e.partial!==undefined?e:fail("Связь оборвалась.")}
-      if(done!=="STOP")throw fail("Ответ оборвался, не дописан.");
+      }catch(e){if(e.partial!==undefined)throw e;const x=fail("Связь оборвалась.");x.cut=true;throw x}
+      if(done!=="STOP"){const x=fail("Ответ оборвался, не дописан.");x.cut=true;throw x}
       return{text:text.trim(),fill,lg,code};
     }
     function patch(t,code){
@@ -315,17 +320,59 @@
       return[{r:"a",t:t.replace(/\[\[(GAME|ASK)\]\]/g,"")}];
     }
 
-    /* пробный запуск: ловим ошибки и делаем снимок экрана */
-    const SHOT='<script>(function(){var g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){if(String(t).indexOf("webgl")===0)o=Object.assign({},o,{preserveDrawingBuffer:true});return g.call(this,t,o)};'+
-    'var err="";window.onerror=function(e){err=err||String(e)};'+
-    'window.GF={isHost:true,me:"Ты",myId:"a",peer:"Друг",players:[{id:"a",name:"Ты"},{id:"b",name:"Друг"}],onStart:function(f){setTimeout(function(){f(window.GF)},100)},onMessage:function(){},onPeerLeft:function(){},send:function(){}};'+
-    'setTimeout(function(){var shot="";try{var c=[].slice.call(document.querySelectorAll("canvas")).sort(function(a,b){return b.width*b.height-a.width*a.height})[0];if(c&&c.width){var s=document.createElement("canvas");s.width=360;s.height=Math.round(360*c.height/c.width);var x=s.getContext("2d");x.fillStyle="#000";x.fillRect(0,0,s.width,s.height);x.drawImage(c,0,0,s.width,s.height);shot=s.toDataURL("image/jpeg",.7)}}catch(e){}parent.postMessage({gf:"shot",shot:shot,err:err},"*")},2500)})();<\/script>';
-    function tryRun(html){return new Promise(ok=>{const f=document.createElement("iframe");f.setAttribute("sandbox","allow-scripts");
+    /* проверка игры: запускаем в скрытом окне, гоняем тесты и жмём кнопки */
+    function harness(test){
+      var errs=[],add=function(e){e=String(e).slice(0,200);if(errs.length<6&&errs.indexOf(e)<0)errs.push(e)};
+      var g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){if(String(t).indexOf("webgl")===0)o=Object.assign({},o,{preserveDrawingBuffer:true});return g.call(this,t,o)};
+      window.onerror=function(e){add(e)};addEventListener("unhandledrejection",function(e){add(e.reason)});
+      var ce=console.error;console.error=function(){add([].join.call(arguments," "));ce.apply(console,arguments)};
+      window.GF={isHost:true,me:"Ты",myId:"a",peer:"Друг",players:[{id:"a",name:"Ты"},{id:"b",name:"Друг"}],onStart:function(f){setTimeout(function(){f(window.GF)},100)},onMessage:function(){},onPeerLeft:function(){},send:function(){}};
+      var wait=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
+      var CODES={" ":32,Enter:13,ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40};
+      function ev(k,type){var o={key:k,code:k===" "?"Space":k.length===1?"Key"+k.toUpperCase():k,bubbles:true,cancelable:true},e=new KeyboardEvent(type,o),n=CODES[k]||k.toUpperCase().charCodeAt(0);
+        Object.defineProperty(e,"keyCode",{get:function(){return n}});Object.defineProperty(e,"which",{get:function(){return n}});(document.activeElement||document.body).dispatchEvent(e)}
+      function point(el,x,y){var o={clientX:x,clientY:y,bubbles:true,cancelable:true,pointerId:1,isPrimary:true,button:0};
+        var touch=function(type){try{var t=new Touch({identifier:1,target:el,clientX:x,clientY:y});el.dispatchEvent(new TouchEvent(type,{touches:type==="touchend"?[]:[t],changedTouches:[t],bubbles:true,cancelable:true}))}catch(e){}};
+        el.dispatchEvent(new PointerEvent("pointerdown",o));touch("touchstart");el.dispatchEvent(new MouseEvent("mousedown",o));
+        el.dispatchEvent(new PointerEvent("pointerup",o));touch("touchend");el.dispatchEvent(new MouseEvent("mouseup",o));el.dispatchEvent(new MouseEvent("click",o))}
+      var T={wait:wait,
+        key:async function(k,ms){ev(k,"keydown");await wait(ms||80);ev(k,"keyup");await wait(30)},
+        tap:async function(x,y){var el=document.elementFromPoint(x,y)||document.body;point(el,x,y);await wait(60)},
+        click:async function(text){var b=[].slice.call(document.querySelectorAll("button,[onclick],a,div,span")).filter(function(e){return e.textContent.toLowerCase().indexOf(String(text).toLowerCase())>=0&&e.getClientRects().length}).pop();
+          if(!b)throw new Error("нет кнопки «"+text+"»");var r=b.getBoundingClientRect();point(b,r.x+r.width/2,r.y+r.height/2);await wait(60)},
+        assert:function(ok,msg){if(!ok)add("Тест не прошёл: "+(msg||"без описания"))}};
+      addEventListener("load",async function(){
+        await wait(document.documentElement.innerHTML.indexOf("ga-"+"assets")>=0?5000:600);var shot="";
+        try{
+          if(test){var F=Object.getPrototypeOf(async function(){}).constructor;await new F("T",test)(T)}
+          else{var keys=["Enter"," ","ArrowLeft","ArrowUp","ArrowRight","ArrowDown","w","a","s","d","r"];
+            for(var i=0;i<keys.length;i++)await T.key(keys[i],120);
+            for(var j=0;j<6;j++)await T.tap(innerWidth*(.2+.12*j),innerHeight*(.3+.1*j));
+            dispatchEvent(new Event("resize"));await wait(800)}
+        }catch(e){add((test?"Тест упал: ":"")+(e&&e.message||e))}
+        await wait(200);
+        try{var c=[].slice.call(document.querySelectorAll("canvas")).sort(function(a,b){return b.width*b.height-a.width*a.height})[0];
+          if(c&&c.width){var s=document.createElement("canvas");s.width=360;s.height=Math.round(360*c.height/c.width);var x=s.getContext("2d");x.fillStyle="#000";x.fillRect(0,0,s.width,s.height);x.drawImage(c,0,0,s.width,s.height);shot=s.toDataURL("image/jpeg",.7);
+            if(!test&&document.body.innerText.trim().length<3){var d=x.getImageData(0,0,s.width,s.height).data,same=true;for(var p=4;p<d.length;p+=4)if(Math.abs(d[p]-d[0])+Math.abs(d[p+1]-d[1])+Math.abs(d[p+2]-d[2])>12){same=false;break}
+              if(same)add("Экран пустой: ничего не нарисовано")}}
+          else if(!test&&document.body.innerText.trim().length<3)add("Экран пустой: ничего не нарисовано")}catch(e){}
+        parent.postMessage({gf:"report",shot:shot,errs:errs},"*");
+      });
+    }
+    function runOnce(html,test){return new Promise(ok=>{const f=document.createElement("iframe");f.setAttribute("sandbox","allow-scripts");
       f.style.cssText="position:fixed;left:0;top:0;width:360px;height:640px;opacity:.01;pointer-events:none;z-index:-1;border:0";
       const end=v=>{removeEventListener("message",on);clearTimeout(t);f.remove();ok(v)};
-      const on=e=>{if(e.source===f.contentWindow&&e.data&&e.data.gf==="shot")end(e.data)};
-      const t=setTimeout(()=>end({shot:"",err:""}),6000);addEventListener("message",on);
-      f.srcdoc=/<head[^>]*>/i.test(html)?html.replace(/<head[^>]*>/i,m=>m+SHOT):SHOT+html;document.body.append(f)})}
+      const on=e=>{if(e.source===f.contentWindow&&e.data&&e.data.gf==="report")end(e.data)};
+      const t=setTimeout(()=>end({shot:"",errs:document.hidden?[]:["Игра зависла или тест не закончился за 30 секунд"]}),30000);addEventListener("message",on);
+      const add="<script>("+harness+")("+JSON.stringify(test||"").replace(/</g,"\\u003c")+")<\/script>";
+      f.srcdoc=/<head[^>]*>/i.test(html)?html.replace(/<head[^>]*>/i,m=>m+add):add+html;document.body.append(f)})}
+    /* сначала новое, потом старые проверки, потом случайные нажатия */
+    async function verify(g,stage){
+      const tests=[g.test].concat(g.old||[]).filter(Boolean),errs=[];
+      for(let i=0;i<tests.length;i++){stage(i?"🧪 Проверяю, что старое не сломалось":"🧪 Тестирую новое");errs.push(...(await runOnce(g.html,tests[i])).errs)}
+      stage("🎮 Играю и жму кнопки");const last=await runOnce(g.html,"");errs.push(...last.errs);
+      return{errs:[...new Set(errs)].slice(0,8),shot:last.shot};
+    }
 
     /* живой ход работы */
     function progress(){
@@ -335,37 +382,124 @@
       const iv=setInterval(()=>st.textContent=stage+"… "+Math.round((Date.now()-t0)/1000)+" с",500);
       return{
         text(t){const log=$("#log"),low=log.scrollHeight-log.scrollTop-log.clientHeight<80;
-          const g=t.search(/\[\[(GAME|PATCH)\]\]/);plan.textContent=(g>=0?t.slice(0,g):t).replace(/\[\[?[A-Z]*\]?\]?.*$/s,"").trim();
+          const g=t.search(/\[\[(GAME|PATCH|TEST|ASSETS)\]\]/);plan.textContent=(g>=0?t.slice(0,g):t).replace(/\[\[?[A-Z]*\]?\]?.*$/s,"").trim();
           if(g>=0){const n=t.slice(g).split("\n").length;stage=(t.startsWith("[[PATCH]]",g)?"🔧 Вношу правки: ":"✍️ Пишу код игры: ")+n+" строк"}else stage="📝 Составляю план";
           if(low)log.scrollTop=1e9},
         stage(s){stage=s},
         stop(){clearInterval(iv);w.remove()}
       };
     }
-    async function run(c,partial){
-      busy=true;$("#go").disabled=true;
-      const p=progress();let saved=0;
+    const MAX_FIX=3;
+    /* ответ, который сам дописывается после обрыва (сервер обрывает слишком долгие ответы) */
+    async function askAll(c,partial,onText){
+      let think;
+      for(let n=0;;n++){
+        try{return await ask(c,partial,onText,think)}
+        catch(e){if(!e.cut||n>=3)throw e;if((e.partial||"").length>100)partial=e.partial;else{partial="";think="medium"}}
+      }
+    }
+    function splitTest(text){
+      const i=text.lastIndexOf("[[TEST]]");if(i<0)return{body:text,test:""};
+      return{body:text.slice(0,i).trim(),test:text.slice(i+8).replace(/^\s*```[a-z]*\s*|```\s*$/gi,"").trim()};
+    }
+    /* один внутренний запрос: чинить или перепроверить игру g */
+    async function improve(c,g,request,shot,p){
+      const u={r:"u",t:request,check:1};if(shot)u.img=[shot];
+      const res=await askAll({m:c.m.filter(m=>!m.draft&&!m.err).concat({r:"a",g},u)},"",t=>p.text(t));
+      const {body,test}=splitTest(res.text);
+      if(/\[\[OK\]\]/.test(body))return{ok:true};
+      let html=null;
+      if(/\[\[(PATCH|GAME)\]\]/.test(body)){const x=parse(body,res.fill,res.lg,res.code).find(m=>m.g);if(!x)return{broken:true};html=x.g.html}
+      if(!html&&!test)return{broken:true};
+      return{g:Object.assign({},g,html?{html}:null,test?{test}:null)};
+    }
+    /* проверяем и чиним, пока не заработает */
+    async function polish(c,g,p){
+      let good=null,reviewed=false,fixes=0,errs=[],shot="",note="",stopped="";
       try{
-        for(const m of c.m)if(m.g&&!m.g.html){const r=await rest("ga_games?id=eq."+m.g.id+"&select=html");if(r&&r[0])m.g.html=r[0].html}
-        const {text,fill,lg,code}=await ask(c,partial,t=>{p.text(t);c.pend=t;if(Date.now()-saved>3000){saved=Date.now();save()}});
-        const ms=parse(text,fill,lg,code);let gm=null;for(const m of ms)if(m.g)gm=m.g;
-        if(gm){if(lg&&gm.id!==lg.id){gm.id=lg.id;gm.room=lg.room;gm.prev=lg.html}
-          p.stage("💾 Сохраняю проект");
-          try{await saveGame(gm);if(!games.some(x=>x.id===gm.id))games.push({id:gm.id,title:gm.title})}
-          catch(e){if(/GAME_LIMIT/.test(e.message))ms.push({r:"a",t:"У тебя уже 5 игр. Эту не сохранил в проекты: удали ненужный в ⚙ и нажми «Ссылка» под игрой."});else ms.push({r:"a",t:"Игра готова, но в базу не сохранилась."})}
-          c.m=c.m.filter(m=>!m.g)}
-        c.m.push(...ms);
-        delete c.pend;save();syncChat(c);
-        if(gm){p.stage("🔍 Запускаю игру и проверяю");
-          const res=await tryRun(gm.html);
-          if(res.err)c.m.push({r:"a",t:"Запустил игру и нашёл ошибку: "+res.err.slice(0,200),o:["Исправь ошибку: "+res.err.slice(0,120)],shot:1,img:res.shot?[res.shot]:undefined});
-          else if(res.shot)c.m.push({r:"a",t:"Запустил игру, ошибок при старте нет. Вот как она выглядит:",img:[res.shot],o:["👀 Проверь по скрину и улучши"],shot:1});
-          else c.m.push({r:"a",t:"Запустил игру, ошибок при старте нет. Снимок для этой игры сделать не получилось.",shot:1});
-          save();syncChat(c)}
-      }catch(e){
-        const part=e.partial||"";delete c.pend;
-        c.m.push({r:"a",err:1,t:(e.message||e)+(part.length>100?"\nСделанное сохранено, начинать заново не нужно.":""),res:{partial:part}});save();
-      }finally{p.stop();busy=false;$("#go").disabled=false;render()}
+        for(;;){
+          c.work=g;save();
+          const v=await verify(g,s=>p.stage(s));errs=v.errs;shot=v.shot;
+          if(!errs.length){
+            good={g,shot};if(reviewed)break;reviewed=true;
+            p.stage("🧐 Перечитываю код и ищу баги");
+            const r=await improve(c,g,"[Автопроверка] Ошибок при запуске нет, на картинке экран игры. Внимательно перечитай текущий код: всё ли из моей просьбы сделано и работает, нет ли багов, не сломано ли старое. Если всё хорошо, ответь только [[OK]]. Иначе исправь через [[PATCH]] и добавь [[TEST]].",shot,p);
+            if(!r.g)break;g=r.g;continue;
+          }
+          if(fixes>=MAX_FIX)break;fixes++;
+          p.stage("🔧 Чиню найденное ("+fixes+" из "+MAX_FIX+")");
+          const r=await improve(c,g,"[Автопроверка] Нашлись проблемы:\n- "+errs.join("\n- ")+"\nНайди причину и исправь через [[PATCH]], не ломая остальное, затем добавь [[TEST]]. Если неверен сам тест, а игра в порядке, верни только исправленный [[TEST]]."+note,shot,p);
+          note="";if(r.g)g=r.g;else note="\nПрошлая правка не вставилась: если не уверен в точном куске, верни весь код через [[GAME]].";
+        }
+      }catch(e){stopped=String(e.message||e)}
+      return good?{ok:true,g:good.g,shot:good.shot,fixes}:{ok:false,g,shot,errs,stopped};
+    }
+    /* отдаём готовую игру: сохраняем и показываем */
+    async function deliver(c,g,p){
+      if(p)p.stage("💾 Сохраняю проект");
+      const msgs=[{r:"a",g}];
+      try{await saveGame(g);if(!games.some(x=>x.id===g.id))games.push({id:g.id,title:g.title})}
+      catch(e){msgs.push({r:"a",t:/GAME_LIMIT/.test(e.message)?"У тебя уже 5 игр. Эту не сохранил в проекты: удали ненужный в ⚙ и нажми «Ссылка» под игрой.":"Игра готова, но в базу не сохранилась."})}
+      c.m=c.m.filter(m=>!m.g&&!m.draft);c.m.push(...msgs);
+    }
+    async function finish(c,g,p){
+      const r=await polish(c,g,p);delete c.work;
+      if(r.ok){await deliver(c,r.g,p);
+        c.m.push({r:"a",t:"Проверил игру: тесты и пробные нажатия прошли без ошибок"+(r.fixes?", перед этим сам исправил найденное":"")+".",img:r.shot?[r.shot]:undefined,shot:1})}
+      else c.m.push({r:"a",draft:r.g,t:"Игру пока не отдаю: "+(r.stopped?"проверка прервалась. "+r.stopped:"не всё смог исправить.")+(r.errs.length?"\nОсталось:\n- "+r.errs.join("\n- "):"")+(r.g.prev?"\nПрошлая версия не тронута.":"")});
+    }
+    async function work(c,job){
+      busy=true;$("#go").disabled=true;const p=progress();
+      try{await job(p)}
+      finally{delete c.pend;save();syncChat(c);p.stop();busy=false;$("#go").disabled=false;render()}
+    }
+    function keepFixing(c,m){if(busy)return;const g=m.draft;c.m.splice(c.m.indexOf(m),1);render();work(c,p=>finish(c,g,p))}
+    function showDraft(c,m){if(busy)return;const g=m.draft;c.m.splice(c.m.indexOf(m),1);work(c,p=>deliver(c,g,p))}
+    /* готовые модели и звуки: агент просит, приложение находит, агент делает игру */
+    async function withAssets(c,res,p){
+      const i=res.body.indexOf("[[ASSETS]]");if(i<0)return null;
+      const line=res.body.slice(i+10).trim().split("\n")[0];
+      const items=line.split("|").map(s=>{const n=s.indexOf(":");return{type:s.slice(0,n).trim(),q:s.slice(n+1).split(";").map(x=>x.trim()).filter(Boolean)}}).filter(x=>x.q.length&&/^(model|character|sound)$/.test(x.type));
+      p.stage("🔎 Ищу модели и звуки");
+      let r={found:[],notes:[]};try{r=await api({action:"assets",items})}catch(e){r.notes=["поиск не работает: "+e.message]}
+      const list=r.found.map(a=>"- "+a.type+" по запросу «"+a.query+"»"+(a.query!==a.wanted?" (точного «"+a.wanted+"» нет)":"")+": "+a.title+" "+a.url+(a.animations.length?" анимации: "+a.animations.join(", "):"")).join("\n");
+      const u={r:"u",check:1,t:"[Материалы]\n"+(list||"ничего не найдено")+(r.notes.length?"\n"+r.notes.join("\n"):"")+"\nТеперь сделай, что я просил. [[ASSETS]] больше не пиши. Чего не нашлось, нарисуй сам и честно скажи об этом."};
+      const next=await askAll({m:c.m.concat({r:"a",t:res.body.slice(i)},u)},"",t=>p.text(t));
+      return{next,found:r.found};
+    }
+    /* авторы моделей должны быть подписаны в самой игре */
+    function credit(html,list){
+      if(!list.length||html.includes('id="gf-credits"'))return html;
+      const d='<div id="gf-credits" style="position:fixed;right:4px;bottom:2px;font:9px sans-serif;color:#fff;text-shadow:0 0 2px #000;opacity:.7;pointer-events:none;text-align:right;z-index:5">'+list.map(t=>t.replace(/[<>&]/g,"")).join("<br>")+'</div>';
+      return /<\/body>/i.test(html)?html.replace(/<\/body>/i,()=>d+"</body>"):html+d;
+    }
+    const creditsOf=html=>{const m=(html||"").match(/<div id="gf-credits"[^>]*>(.*?)<\/div>/);return m?m[1].split("<br>"):[]};
+    async function run(c,partial){
+      let saved=0;
+      await work(c,async p=>{
+        try{
+          for(const m of c.m)if(m.g&&!m.g.html){const r=await rest("ga_games?id=eq."+m.g.id+"&select=html");if(r&&r[0])m.g.html=r[0].html}
+          const onText=t=>{p.text(t);c.pend=t;if(Date.now()-saved>3000){saved=Date.now();save()}};
+          let res=await askAll(c,partial,onText),{body,test}=splitTest(res.text),ms=parse(body,res.fill,res.lg,res.code);
+          let credits=[];
+          const a=await withAssets(c,{body},p);
+          if(a){res=a.next;({body,test}=splitTest(res.text));ms=parse(body,res.fill,res.lg,res.code);credits=a.found.map(x=>x.credit).filter(Boolean)}
+          if(body.includes("[[PATCH]]")&&!ms.some(m=>m.g)){ // правка не встала: сразу просим весь код
+            p.stage("🔁 Переписываю игру целиком");
+            res=await askAll({m:c.m.concat({r:"u",t:"[Автопроверка] Правка не вставилась. Верни полный код игры с этим изменением через [[GAME]] и [[TEST]]."})},"",t=>p.text(t));
+            ({body,test}=splitTest(res.text));ms=parse(body,res.fill,res.lg,res.code)}
+          const found=ms.find(m=>m.g);
+          c.m.push(...ms.filter(m=>!m.g));
+          if(!found)return;
+          const lg=res.lg,g=found.g;
+          if(lg){g.id=lg.id;g.room=lg.room;g.prev=lg.html;g.old=[lg.test].concat(lg.old||[]).filter(Boolean).slice(0,2)}
+          g.test=test;g.html=credit(g.html,[...new Set(creditsOf(lg&&lg.html).concat(credits))]);delete c.pend;save();
+          await finish(c,g,p);
+        }catch(e){
+          const part=e.partial||"";
+          c.m.push({r:"a",err:1,t:(e.message||e)+(part.length>100?"\nСделанное сохранено, начинать заново не нужно.":""),res:{partial:part}});
+        }
+      });
     }
     function resume(c,m){if(busy)return;const partial=m.res.partial;c.m.splice(c.m.indexOf(m),1);save();render();run(c,partial)}
     async function send(text,shot){
@@ -433,7 +567,7 @@
     }
     async function rollback(g){
       try{const r=await rest("ga_games?id=eq."+g.id+"&select=html,prev_html");if(!r||!r[0]||!r[0].prev_html)throw new Error("прошлой версии нет");
-        g.html=r[0].prev_html;g.prev=r[0].html;await saveGame(g);save();render();note("Вернул прошлую версию.")}
+        g.html=r[0].prev_html;g.prev=r[0].html;delete g.test;delete g.old;await saveGame(g);save();render();note("Вернул прошлую версию.")}
       catch(e){note("Не получилось: "+e.message)}
     }
 
@@ -447,6 +581,7 @@
     $("#x2").onclick=()=>{$("#player").classList.remove("on");const o=$("#player iframe");if(o)o.remove()};
     $("#cfg").onclick=()=>openCfg();
     $("#x3").onclick=()=>$("#keybox").classList.remove("on");
+    for(const c of db.chats)if(c.work){c.m.push({r:"a",t:"Проверка прервалась. Игра сохранена черновиком.",draft:c.work});delete c.work}
     for(const c of db.chats)if(c.pend){c.m.push({r:"a",err:1,t:"Работа прервалась. Сделанное сохранено.",res:{partial:c.pend}});delete c.pend}
     if(!session()){authScreen();return}
     if(!db.cur||!chat())newChat();else render();
