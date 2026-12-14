@@ -94,11 +94,17 @@
         .card{border:1px solid var(--bd);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px}
         .card label{flex:1}
         .card input{width:100%}
+        .plan{border:1.5px solid var(--bd);border-radius:20px;padding:16px;background:var(--card)}
+        .plan h4{margin:0;font-size:19px}.plan p{margin:4px 0 12px;color:var(--mut)}
+        .plan.pro{border:0;background:linear-gradient(150deg,#241b4d,#5b3fd1 65%,#b45cff);color:#fff}
+        .plan.pro p{color:#e4dcff}.plan.pro .pill{background:#ffd166;border-color:#ffd166;color:#2b1c00}
+        .plan table{width:100%;border-collapse:collapse;margin-bottom:12px}.plan td{padding:5px 0;border-top:1px solid #ffffff33}
+        .plan td+td{text-align:right;font-weight:650;white-space:nowrap}.plan .pill{width:100%}.pill:disabled{opacity:.6}
         .lnk{user-select:all;word-break:break-all;color:var(--a1);font-size:13px}
     </style>
 </head>
 <body>
-<header><button class="ib" id="menu" type="button">☰</button><b id="title">⚒ Forge Hub</b><button class="ib" id="cfg" type="button">⚙</button><button class="ib" id="new" type="button">＋</button></header>
+<header><button class="ib" id="menu" type="button">☰</button><b id="title">⚒ Forge Hub</b><button class="ib" id="shopb" type="button" aria-label="Магазин">🛍</button><button class="ib" id="cfg" type="button">⚙</button><button class="ib" id="new" type="button">＋</button></header>
 <div id="log"></div>
 <div id="pics"></div>
 <form id="f"><div class="box">
@@ -129,7 +135,7 @@
     function startApp(){
     const $=s=>document.querySelector(s), sleep=ms=>new Promise(r=>setTimeout(r,ms));
     const MODEL="gemini-3.5-flash", KEY="gagent_v3", KA="gf_auth2";
-    let games=[];
+    let games=[], LIM=5;
     let mode=ls_mode(), quick=false; // mode: что выбрано, quick: в каком режиме идёт текущая работа
     function ls_mode(){try{return localStorage.getItem("gf_mode")==="fast"?"fast":"pro"}catch(e){return "pro"}}
     const session=()=>{try{return JSON.parse(localStorage.getItem(KA)||"null")}catch(e){return null}};
@@ -142,7 +148,9 @@
     if(!db.chats)db={chats:[],cur:null};
     const uid=()=>([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
     const chat=()=>db.chats.find(c=>c.id===db.cur);
-    function save(){full=!ls.set(DBK(),JSON.stringify(db))}
+    function save(){full=!ls.set(DBK(),JSON.stringify(db));if(full){slim();full=!ls.set(DBK(),JSON.stringify(db))}}
+    // мало места: в других чатах убираем код и картинки проектов, которые уже лежат на сервере
+    function slim(){for(const c of db.chats)if(c.id!==db.cur)for(const m of c.m){delete m.img;if(m.g&&games.some(x=>x.id===m.g.id)){if(m.g.prev)m.g.has=true;delete m.g.html;delete m.g.prev}}}
     function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
 
     /* ---------- Supabase (REST, без библиотек) ---------- */
@@ -200,6 +208,7 @@
       if(m.r!=="u")w.append(el("div","av","⚒"));
       const b=el("div","b",m.t);
       if(m.img)for(const s of m.img){const i=el("img","ph");i.src=s;b.append(i)}
+      if(m.shop||(m.err&&/лимит/i.test(m.t)&&!/Gemini/.test(m.t))){const r=el("div","row"),p=btn("🛍 Увеличить лимит"," f");p.onclick=()=>openShop("pro");r.append(p);b.append(r)}
       if(m.res){const r=el("div","row"),p=el("button","pill f",m.res.partial.length>100?"▶ Продолжить":"↻ Повторить");p.type="button";p.onclick=()=>resume(chat(),m);r.append(p);b.append(r)}
       if(m.draft){const r=el("div","row");for(const [txt,f,cls] of [["🔧 Продолжить чинить",keepFixing," f"],["Всё равно показать",showDraft,""]]){const p=el("button","pill"+cls,txt);p.type="button";p.onclick=()=>f(chat(),m);r.append(p)}b.append(r)}
       if(m.o&&m.o.length&&last){const r=el("div","row");for(const o of m.o){const p=el("button","pill",o);p.type="button";p.onclick=()=>send(o,o.startsWith("👀")?m.img:null);r.append(p)}b.append(r)}
@@ -209,7 +218,8 @@
       const c=chat(),k=kindOf(c),sk=SKILLS[k],h=el("div","hero");h.append(el("div","big","⚒"),el("h2",null,"Forge Hub"));
       const tabs=el("div","row");
       for(const id in SKILLS){const open=mine.includes(id),p=el("button","pill"+(id===k?" f":""),(open?SKILLS[id].icon:"🔒")+" "+SKILLS[id].name);p.type="button";
-        p.onclick=()=>{if(!open){note("Скилл "+SKILLS[id].name+" пока закрыт.");return}c.skill=id;save();render()};tabs.append(p)}
+        p.onclick=()=>{if(!open){openShop(id);return}c.skill=id;save();render()};tabs.append(p)}
+      const bt=btn("🤖 Bot Forge");bt.onclick=openBots;tabs.append(bt);
       h.append(tabs,el("p",null,sk.hint));
       const r=el("div","row");
       for(const t of sk.try){const p=el("button","pill",t);p.type="button";p.onclick=()=>send(t);r.append(p)}
@@ -257,8 +267,9 @@
     }
     function note(t,row,cls){const n=el("div",cls||"mut",t);if(row)row.after(n);else $("#log").append(n);setTimeout(()=>n.remove(),cls?12000:3000)}
     async function share(g,row){
+      if(!g.html){try{const r=await rest("ga_games?id=eq."+g.id+"&select=html");if(r&&r[0])g.html=r[0].html}catch(e){}}
       if(!g.html){note("Игра ещё не загружена.",row);return}
-      try{await saveGame(g)}catch(e){note(/GAME_LIMIT/.test(e.message)?"У тебя уже 5 игр: удали ненужную в ⚙ и попробуй снова.":"Не удалось сохранить игру в базе: "+String(e.message||e).slice(0,120),row);return}
+      try{await saveGame(g)}catch(e){if(/GAME_LIMIT/.test(e.message))openShop("pro");note(/GAME_LIMIT/.test(e.message)?"Лимит проектов заполнен: удали ненужный в ⚙ или открой магазин.":"Не удалось сохранить игру в базе: "+String(e.message||e).slice(0,120),row);return}
       const text=link(g);
       if(navigator.share){try{await navigator.share({text});return}catch(e){}}
       copyText(text,()=>note("Приглашение скопировано, отправь другу:",row));
@@ -306,7 +317,7 @@
           save();link(g);
           if(inApp){ov.remove();location.href="gfapp://shortcut?id="+g.id+(g.mp?"&r="+g.room:"")+"&name="+encodeURIComponent(name.value.trim())+"&icon="+encodeURIComponent(icon)}
           else location.assign(web+"?g="+g.id+(g.mp?"&r="+g.room:"")+"&add=1")}
-        catch(e){g.html=old;msg.textContent=/GAME_LIMIT/.test(e.message)?"У тебя уже 5 игр: удали ненужную в ⚙.":(/fetch/i.test(e.message)?"Нет связи с сервером. Проверь интернет и нажми ещё раз.":"Не удалось сохранить: "+String(e.message||e).slice(0,120));busyNow(false)}};
+        catch(e){g.html=old;msg.textContent=/GAME_LIMIT/.test(e.message)?"Лимит проектов заполнен: удали ненужный в ⚙.":(/fetch/i.test(e.message)?"Нет связи с сервером. Проверь интернет и нажми ещё раз.":"Не удалось сохранить: "+String(e.message||e).slice(0,120));busyNow(false)}};
       close.onclick=()=>ov.remove();
       card.append(el("b",null,"Добавить на главный экран"),name,img,empty,up,gen,el("div","mut","Генерация тратит 1 попытку лимита"),msg,hint,add,close,file);ov.append(card);document.body.append(ov);show();
     }
@@ -348,7 +359,7 @@
       const fill=h=>h.replace(/__ASSET(\d+)__/g,(a,n)=>assets[n-1]||a).replace(/__IMG(\d+)__/g,(a,n)=>imgs[n-1]||a);
       const lg=last&&last.g;
       const code=lg?lg.html.replace(DATA,d=>"__ASSET"+(assets.indexOf(d)+1)+"__"):"";
-      return{req:{skill:kindOf(c),project,full:!lg&&games.length>=5},hist,fill,lg,code};
+      return{req:{skill:kindOf(c),project,full:!lg&&games.length>=LIM},hist,fill,lg,code};
     }
     function when(iso){const d=new Date(iso),min=Math.max(1,Math.ceil((d-Date.now())/60000));
       const at=d.toLocaleString("ru",{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"});
@@ -517,7 +528,7 @@
       if(p)p.stage("💾 Сохраняю проект");
       const msgs=[{r:"a",g}];
       try{await saveGame(g);if(!games.some(x=>x.id===g.id))games.push({id:g.id,title:g.title})}
-      catch(e){msgs.push({r:"a",t:/GAME_LIMIT/.test(e.message)?"У тебя уже 5 проектов. Этот не сохранил: удали ненужный в ⚙ и нажми «Ссылка» под карточкой.":"Проект готов, но в базу не сохранился."})}
+      catch(e){msgs.push({r:"a",shop:/GAME_LIMIT/.test(e.message)?1:0,t:/GAME_LIMIT/.test(e.message)?"Лимит проектов заполнен. Этот не сохранил: удали ненужный в ⚙ и нажми «Ссылка» под карточкой.":"Проект готов, но в базу не сохранился."})}
       c.m=c.m.filter(m=>!m.g&&!m.draft);c.m.push(...msgs);
     }
     async function finish(c,g,p){
@@ -618,12 +629,57 @@
       const end=new Date(+now+(w.limit-w.used)/(w.used/passed)*864e5);
       return end<reset?"С таким темпом лимит закончится примерно: "+day(end)+".":"С таким темпом хватит до конца недели. Обновится "+day(reset)+".";
     }
+    const rpc=(f,a)=>rest("rpc/"+f,{method:"POST",body:JSON.stringify(a||{})});
+    const GOODS={bot:"Bot Forge",pro:"Forge Pro",slots:"+5 проектов",app:"App Forge",web:"Web Forge"};
+    async function loadMe(){const m=await rpc("ga_me");LIM=m.limit;return m}
+    async function openShop(want){
+      $("#keybox").classList.add("on");$("#keybox header b").textContent="Магазин";
+      const box=$("#cfgbox");box.replaceChildren(el("div","mut","Загрузка…"));
+      try{const m=await loadMe(),back=btn("← Назад");back.onclick=openCfg;
+        box.replaceChildren(back,el("h3",null,"🛍 Магазин"),el("div","mut","Бета: всё бесплатно и включается сразу."));
+        const card=(id,text,have,rows)=>{const c=el("div","plan"+(id==="pro"?" pro":""));c.append(el("h4",null,GOODS[id]),el("p",null,text));
+          if(rows){const t=el("table");for(const r of rows){const tr=el("tr");tr.append(el("td",null,r[0]),el("td",null,r[1]));t.append(tr)}c.append(t)}
+          const b=btn(have?"Уже есть ✓":"Получить бесплатно"," f");b.disabled=have;
+          b.onclick=async()=>{b.disabled=true;try{await rpc("ga_buy",{p_item:id});const u=await api({action:"usage"});if(u.skills)mine=u.skills;await loadMe();render();await openShop(id)}catch(e){let t="Не получилось, попробуй позже";try{t=JSON.parse(e.message).message||t}catch(x){}b.textContent=t}};
+          c.append(b);box.append(c);if(id===want)setTimeout(()=>c.scrollIntoView({block:"center"}))};
+        card("pro","В 8 раз больше запросов. Лимит общий для Fast и Pro.",m.pro,[["Запросов в день","160"],["Запросов в неделю","640"],["Проектов","15"]]);
+        if(m.pro)card("slots","Ещё пять мест поверх твоих "+m.limit+".",false);
+        card("app","Приложения для телефона с сохранением данных.",mine.includes("app"));
+        card("web","Сайты, которые открываются по ссылке.",mine.includes("web"));
+        card("bot","Telegram-боты с кнопками, заявками и мини-приложением.",m.bot);
+      }catch(e){const b=btn("← Назад");b.onclick=openCfg;box.replaceChildren(b,el("div","mut","Магазин не открылся. Проверь, что выполнен forgehub.sql."))}
+    }
+    async function orders(box){
+      for(const o of await rpc("ga_admin_orders")){const c=el("div","card"),r=el("div","row");c.append(el("b",null,o.name+" просит: "+GOODS[o.item]));
+        for(const [t,ok] of [["Одобрить",true],["Отклонить",false]]){const b=btn(t,ok?" f":"");sure(b,async()=>{await rpc("ga_decide",{p_id:o.id,p_ok:ok});c.remove()});r.append(b)}
+        c.append(r);box.children[1].after(c)}
+    }
+    async function botApi(body){
+      const r=await fetch(SB+"/functions/v1/bot",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+await token(),"Content-Type":"application/json"},body:JSON.stringify(body)});
+      const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Функция bot не отвечает ("+r.status+")");return j}
+    async function openBots(){
+      const box=$("#cfgbox");
+      try{const m=await loadMe();if(!m.bot){openShop("bot");return}
+        $("#keybox").classList.add("on");$("#keybox header b").textContent="Bot Forge";box.replaceChildren(el("div","mut","Загрузка…"));
+        const {bots}=await botApi({action:"list"});await loadGames();box.replaceChildren();
+        const tk=el("input"),ds=el("textarea"),sel=el("select"),msg=el("div","mut"),go=btn("Создать бота"," f");
+        tk.placeholder="Токен от @BotFather";tk.type="password";ds.placeholder="Что должен делать бот? Напиши про своё дело, цены, контакты и какие заявки принимать";ds.style.cssText="height:120px;border:1.5px solid var(--bd);border-radius:14px";
+        sel.append(new Option("Без мини-приложения",""));for(const g of games)sel.append(new Option("Мини-приложение: "+g.title,g.id));
+        go.onclick=async()=>{go.disabled=true;msg.textContent="Hammer настраивает бота…";
+          try{await botApi({action:"save",token:tk.value.trim(),desc:ds.value.trim(),game:sel.value});await openBots()}catch(e){msg.textContent=e.message;go.disabled=false}};
+        box.append(el("div","mut","Тот же токен ещё раз обновит бота. Тратит 1 попытку лимита."),tk,ds,sel,go,msg);
+        for(const b of bots){const c=el("div","card"),a=el("a","lnk","Открыть @"+b.username),o=el("a","lnk",b.owner?"Заявки приходят тебе ✓":"Нажми и запусти бота, чтобы получать заявки"),d=btn("Отключить");
+          a.href="https://t.me/"+b.username;o.href=a.href+"?start="+b.owner_code;a.target=o.target="_blank";
+          sure(d,async()=>{await botApi({action:"delete",id:b.id});await openBots()});c.append(a,o,d);box.append(c)}
+      }catch(e){$("#keybox").classList.add("on");box.replaceChildren(el("div","mut",e.message))}
+    }
     async function openCfg(){
-      $("#keybox").classList.add("on");const box=$("#cfgbox");box.replaceChildren(el("div","mut","Загрузка…"));
+      $("#keybox").classList.add("on");$("#keybox header b").textContent="Настройки";const box=$("#cfgbox");box.replaceChildren(el("div","mut","Загрузка…"));
       try{
-        const u=await api({action:"usage"});await loadGames();box.replaceChildren();
+        const u=await api({action:"usage"});await loadGames();await loadMe().catch(()=>{});if(u.skills)mine=u.skills;box.replaceChildren();
         box.append(el("h3",null,"👤 "+u.name),el("h3",null,"Использование"),bar("Сегодня",u.day),bar("За неделю",u.week),el("div","mut",forecast(u.week)));
-        box.append(el("h3",null,"Мои проекты: "+games.length+" из 5"));
+        const shop=btn("🛍 Магазин (бета)"," f");shop.onclick=openShop;box.append(shop);
+        box.append(el("h3",null,"Мои проекты: "+games.length+" из "+LIM));
         for(const g of games){const r=el("div","it"),d=btn("Удалить");sure(d,async()=>{await removeProject(g.id);await openCfg()});
           const s=el("span",null,"🎮 "+g.title);s.onclick=()=>{const c=db.chats.find(c=>c.m.some(m=>m.g&&m.g.id===g.id));if(c){$("#keybox").classList.remove("on");openChat(c.id)}};r.append(s,d);box.append(r)}
         if(u.admin){const a=btn("🛠 Админ-панель"," f");a.onclick=()=>admin(a);box.append(a)}
@@ -637,6 +693,7 @@
         if(all_limit)box.append(el("div","mut","Все вместе сегодня: "+users.reduce((s,p)=>s+p.day,0)+" из "+all_limit+". Личный лимит действует, пока не кончился общий. Неделя тоже потолок: поднимай оба числа."));
         if(msg)box.append(el("div",null,msg));
         const back=btn("← Назад");back.onclick=openCfg;box.prepend(back);
+        orders(box).catch(()=>{});
         for(const p of users){const c=el("div","card"),row=el("div","row");
           const num=(label,v)=>{const w=el("label","mut",label),i=el("input");i.type="number";i.value=v;w.append(i);row.append(w);return i};
           c.append(el("b",null,p.name+(p.blocked?" 🚫":"")),el("div","mut","сегодня "+p.day+", неделя "+p.week));
@@ -674,6 +731,7 @@
     $("#new").onclick=()=>{newChat();closeDrawer()};
     $("#x2").onclick=()=>{$("#player").classList.remove("on");const o=$("#player iframe");if(o)o.remove()};
     $("#cfg").onclick=()=>openCfg();
+    $("#shopb").onclick=()=>openShop();
     $("#x3").onclick=()=>$("#keybox").classList.remove("on");
     for(const c of db.chats)if(c.work){c.m.push({r:"a",t:"Проверка прервалась. Проект сохранён черновиком.",draft:c.work});delete c.work}
     for(const c of db.chats)if(c.pend){c.m.push({r:"a",err:1,t:"Работа прервалась. Сделанное сохранено.",res:{partial:c.pend}});delete c.pend}
@@ -681,6 +739,7 @@
     if(!db.cur||!chat())newChat();else render();
     loadGames().catch(()=>{});
     loadSkills();
+    loadMe().catch(()=>{});
     pull();
     }
     /* ярлык игры: своё имя, значок и адрес для каждой игры */
@@ -806,6 +865,8 @@
     .then(function(r){return r.json()}).then(function(j){
       if(!j||!j[0]||!j[0].html){say("Игра не найдена.");return}
       html=j[0].html;title=j[0].title;document.title=title+" · Forge Hub";$("h").textContent=title;max=/\.players\b/.test(html)?8:2;
+      if(kindIn(html)==="app"&&!/[?&]tg=1/.test(location.search)&&!localStorage.getItem("gf_auth2")){say("Это приложение открывается только в Forge Hub. Войди в аккаунт и открой его снова.");
+        var h=document.createElement("button");h.textContent="Открыть Forge Hub";h.onclick=function(){location.href=location.pathname};$("s").append(h);return}
       const solo=!/\bGF\./.test(html);
       if(!solo&&!/^[a-z0-9]{6,20}$/i.test(room||"")){room=Math.random().toString(36).slice(2,10).padEnd(8,"0");history.replaceState(null,"","?g="+id+"&r="+room)}
       if(!inApp){const q=new URLSearchParams(location.search),add=q.has("add");
@@ -822,11 +883,27 @@
     'window.ForgeApp={load:function(){return call("load")},save:function(d){return call("save",d)}};'+
     'addEventListener("message",function(e){var m=e.data;if(e.source!==parent||!m||m.gf!=="data"||!w[m.n])return;w[m.n](m.d);delete w[m.n]})})();<\/script>';
     const appKey=id=>"gf_app_"+id;
-    function appData(e,id){const m=e.data;if(m.gf!=="load"&&m.gf!=="save")return;let d=null;
-      try{if(m.gf==="load")d=JSON.parse(localStorage.getItem(appKey(id))||"null");
-        else{const t=JSON.stringify(m.d);if(t&&t.length<=200000){localStorage.setItem(appKey(id),t);d=true}else d=false}}
-      catch(x){d=m.gf==="save"?false:null}
-      e.source.postMessage({gf:"data",n:m.n,d:d},"*")}
+    // вошедший пользователь: данные дублируются в облако. Без входа (по ссылке) остаются в телефоне
+    async function cloud(id,value){
+      const SB="https://fgibfckpgcanyewpzisi.supabase.co",AK="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZnaWJmY2twZ2Nhbnlld3B6aXNpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwOTE2MzksImV4cCI6MjExMjY2NzYzOX0.Py4RXe3g7nbpoR98CbJu7ONlHquEEfSFPIGk7dCIrU8";
+      let a=JSON.parse(localStorage.getItem("gf_auth2")||"null");if(!a)return null;
+      if(a.expires_at<Date.now()/1000+60){const r=await fetch(SB+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:AK,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:a.refresh_token})});
+        if(!r.ok)throw new Error("auth");const j=await r.json();a={access_token:j.access_token,refresh_token:j.refresh_token,expires_at:j.expires_at||Date.now()/1000+j.expires_in,uid:j.user.id};localStorage.setItem("gf_auth2",JSON.stringify(a))}
+      const h={apikey:AK,Authorization:"Bearer "+a.access_token,"Content-Type":"application/json",Prefer:"resolution=merge-duplicates"};
+      const r=await fetch(SB+"/rest/v1/ga_app_data"+(value===undefined?"?select=data&game_id=eq."+id:""),value===undefined?{headers:h}:{method:"POST",headers:h,body:JSON.stringify({uid:a.uid,game_id:id,data:value})});
+      if(!r.ok)throw new Error("cloud "+r.status);
+      return value===undefined?(await r.json())[0]||null:true;
+    }
+    let cloudQueue=Promise.resolve();
+    function appData(e,id){const m=e.data,src=e.source;if(m.gf!=="load"&&m.gf!=="save")return;
+      cloudQueue=cloudQueue.then(async()=>{const key=appKey(id),dirty="gf_dirty_"+id;let d=null;
+        try{if(m.gf==="load"){d=JSON.parse(localStorage.getItem(key)||"null");
+            try{if(localStorage.getItem(dirty)){await cloud(id,d);localStorage.removeItem(dirty)}
+              else{const row=await cloud(id);if(row){d=row.data;localStorage.setItem(key,JSON.stringify(d))}else if(d!==null)await cloud(id,d)}}catch(x){}}
+          else{const t=JSON.stringify(m.d);d=false;if(t&&t.length<=200000){localStorage.setItem(key,t);d=true;
+              try{await cloud(id,m.d);localStorage.removeItem(dirty)}catch(x){localStorage.setItem(dirty,"1")}}}}
+        catch(x){d=m.gf==="save"?false:null}
+        src.postMessage({gf:"data",n:m.n,d:d},"*")})}
     function kindIn(html){const m=(html||"").match(/<meta name="gf-kind" content="(game|app|web)">/);return m?m[1]:""}
     const metaText=t=>String(t).replace(/[<>"&]/g,"").slice(0,30);
     function nameOf(html){const m=(html||"").match(/<meta name="gf-name" content="([^"<>]*)">/);return m?m[1]:""}
