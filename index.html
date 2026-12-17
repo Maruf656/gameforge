@@ -5,6 +5,7 @@
     <title>Forge Hub</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#6d5dfc">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
         :root{color-scheme:light dark;
             --bg:#f3f2f8;--fg:#16151e;--mut:#6a6980;--card:#ffffff;--bd:#e2e0ec;
@@ -59,6 +60,14 @@
         .game .row{margin-top:12px;gap:6px}
         .game .pill{padding:7px 12px;font-size:13px}
 
+        .goals{display:flex;flex-direction:column;gap:7px;margin:4px 0 8px}
+        .goals:empty{display:none}
+        .goals .g{display:flex;gap:9px;align-items:flex-start;font-size:14.5px;line-height:1.4;transition:color .2s}
+        .goals .g i{flex:none;width:18px;height:18px;border-radius:50%;border:2px solid var(--mut);box-sizing:border-box;margin-top:1px;display:grid;place-items:center;font-size:11px;line-height:1;font-style:normal;color:#fff;transition:background .2s,border-color .2s}
+        .goals .g.now i{border-color:var(--a1);border-top-color:transparent;animation:gspin .8s linear infinite}
+        .goals .g.ok i{background:var(--a1);border-color:var(--a1)}
+        .goals .g.ok{color:var(--mut)}
+        @keyframes gspin{to{transform:rotate(360deg)}}
         .dots{display:flex;gap:5px;padding:6px 2px}
         .dots i{width:7px;height:7px;border-radius:50%;background:var(--mut);animation:bn 1s infinite}
         .dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
@@ -194,10 +203,16 @@
 <script>
     // Если приложение открыто не с сайта (например APK), впиши сюда его адрес один раз
     const APP_URL="https://maruf656.github.io/gameforge/";
+    // Юзернейм главного бота Forge Hub без @ (например "forgehub_bot"). Нужен для ссылок-приглашений внутри Telegram
+    const TG_BOT="";
+    const TGW=window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.initData?window.Telegram.WebApp:null;
+    try{if(TGW){TGW.ready();TGW.expand()}}catch(e){}
+    // ссылка друга: ?ref=КОД или startapp=ref_КОД запоминаем до входа
+    try{const sp=(TGW&&TGW.initDataUnsafe&&TGW.initDataUnsafe.start_param)||new URLSearchParams(location.search).get("ref")||"",rm=String(sp).match(/([0-9a-f]{32})$/i);if(rm)localStorage.setItem("gf_ref",rm[1].toLowerCase())}catch(e){}
     function startApp(){
     const $=s=>document.querySelector(s), sleep=ms=>new Promise(r=>setTimeout(r,ms));
     const MODEL="gemini-3.5-flash", KEY="gagent_v3", KA="gf_auth2";
-    let games=[], LIM=5, ctl=null, userStop=false, curP=null;
+    let games=[], LIM=5, ctl=null, userStop=false, curP=null, hiddenAt=0, wl=null;
     let mode=ls_mode(), quick=false; // mode: что выбрано, quick: в каком режиме идёт текущая работа
     function ls_mode(){try{return localStorage.getItem("gf_mode")==="fast"?"fast":"pro"}catch(e){return "pro"}}
     const session=()=>{try{return JSON.parse(localStorage.getItem(KA)||"null")}catch(e){return null}};
@@ -239,6 +254,14 @@
         $("#in").disabled=$("#reg").disabled=false};
       $("#in").onclick=()=>go(false);$("#reg").onclick=()=>go(true);
     }
+    /* внутри Telegram вход без пароля: сервер проверяет подпись Telegram */
+    async function tgLogin(){const msg=$("#amsg");msg.textContent="Входим через Telegram…";$("#in").disabled=$("#reg").disabled=true;
+      try{const r=await api({action:"tglogin",initData:TGW.initData}),g=await grant("password",{email:r.email,password:r.password}),j=await g.json();
+        if(!g.ok)throw new Error("Не удалось войти через Telegram.");keep(j);location.reload()}
+      catch(e){msg.textContent=e.message+" Можно войти по имени и паролю.";$("#in").disabled=$("#reg").disabled=false}}
+    async function claimRef(){const code=ls.get("gf_ref");if(!code)return;
+      try{const r=await api({action:"ref_claim",code});try{localStorage.removeItem("gf_ref")}catch(e){}
+        if(r.ok)note("🎁 За вход по приглашению: +"+r.bonus+" попытки в день на 30 дней.",null,"mut")}catch(e){}}
     async function rest(path,opt){opt=opt||{};const t=await token();
       const r=await fetch(SB+"/rest/v1/"+path,{method:opt.method||"GET",body:opt.body,headers:Object.assign({apikey:AK,Authorization:"Bearer "+t,"Content-Type":"application/json"},opt.headers||{})});
       if(!r.ok)throw new Error(await r.text());try{return await r.json()}catch(e){return null}}
@@ -283,6 +306,7 @@
         if(m.ask){const ow=el("button","pill","✏️ Свой вариант");ow.type="button";ow.onclick=()=>{const q=$("#q");q.placeholder="Напиши свой вариант…";q.focus()};r.append(ow)}
         b.append(r)}
       if(m.secret&&last)b.append(secretBox(m));
+      if(m.photo&&last)b.append(photoBox(m));
       if(m.host&&last)b.append(hostBox(m));
       if(m.r==="u"&&!m.check&&!isBot(chat())){const e=el("button","ed");e.type="button";e.title="Изменить сообщение";e.setAttribute("aria-label","Изменить сообщение");
         e.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>';e.onclick=()=>editMsg(m,w);w.append(e,b);return w}
@@ -312,6 +336,7 @@
       for(const id in SKILLS){const open=mine.includes(id),p=el("button","pill"+(id===k?" f":""),(open?SKILLS[id].icon:"🔒")+" "+SKILLS[id].name);p.type="button";
         p.onclick=()=>{if(!open){openShop(id);return}c.skill=id;save();render()};tabs.append(p)}
       const bt=btn("🤖 Bot Forge");bt.onclick=openBots;tabs.append(bt);
+      const gl=btn("🖼 Галерея");gl.onclick=openGallery;tabs.append(gl);
       h.append(tabs,el("p",null,sk.hint));
       const r=el("div","row");
       for(const t of sk.try){const p=el("button","pill",t);p.type="button";p.onclick=()=>send(t);r.append(p)}
@@ -326,7 +351,7 @@
           const d=el("div","game"),t=el("div");t.append(el("div","t",m.g.title),el("div","s",m.g.mp?"Онлайн-игра с друзьями":{game:"Игра готова",app:"Приложение готово",web:"Сайт готов"}[kind]));
           const r=el("div","row");
           const mk=(txt,f,cls)=>{const b=el("button","pill"+(cls||""),txt);b.type="button";b.onclick=()=>f(m.g,r);r.append(b)};
-          mk(kind==="game"?"▶ Играть":"▶ Открыть",play," f");if(m.g.prev||m.g.has)mk("↩ Прошлая версия",rollback);mk("🔗 Ссылка",share);if(kind!=="web")mk("📲 На экран",toHome);if(kind!=="game")mk("🌍 Опубликовать",askHost);mk("🗄 База",askConnect);mk("💡 Идеи",()=>send("Предложи идеи, как улучшить проект «"+m.g.title+"»"));
+          mk(kind==="game"?"▶ Играть":"▶ Открыть",play," f");if(m.g.prev||m.g.has)mk("↩ Прошлая версия",rollback);mk("🔗 Ссылка",share);mk("🖼 В галерею",publish);if(kind!=="web")mk("📲 На экран",toHome);if(kind!=="game")mk("🌍 Опубликовать",askHost);mk("🗄 База",askConnect);mk("💡 Идеи",()=>send("Предложи идеи, как улучшить проект «"+m.g.title+"»"));
           t.append(r);d.append(el("div","ic",m.g.mp?"👥":SKILLS[kind].icon),t);log.append(d);return;
         }
         log.append(bubble(m,i===c.m.length-1));
@@ -352,7 +377,7 @@
       if(g.mp&&/\bGF\./.test(g.html)){
         try{await saveGame(g)}catch(e){note("Не удалось сохранить игру в базе: "+String(e.message||e).slice(0,120));return}
         link(g);runPlayer(g.id,g.room,true);return}
-      const fr=document.createElement("iframe");fr.setAttribute("sandbox","allow-scripts");fr.setAttribute("allow","fullscreen");
+      const fr=document.createElement("iframe");fr.setAttribute("sandbox","allow-scripts");fr.setAttribute("allow","fullscreen; camera; microphone; geolocation; accelerometer; gyroscope");
       const add=ERR+(kindIn(g.html)==="app"?APPBRIDGE:"")+(/ForgeDB/.test(g.html)?FDB:"");
       fr.srcdoc=/<head[^>]*>/i.test(g.html)?g.html.replace(/<head[^>]*>/i,m=>m+add):add+g.html;
       $("#player").append(fr);$("#player").classList.add("on");
@@ -370,15 +395,19 @@
 
     /* на главный экран: сначала значок (своё фото или рисует ИИ), потом страница игры с кнопкой «Добавить» */
     const loadImg=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error("не удалось открыть картинку"));i.src=src});
-    async function square(src){const i=await loadImg(src),c=document.createElement("canvas"),w=i.naturalWidth||512,h=i.naturalHeight||512,m=Math.min(w,h);c.width=c.height=256;
-      c.getContext("2d").drawImage(i,(w-m)/2,(h-m)/2,m,m,0,0,256,256);return c.toDataURL("image/jpeg",.85)}
+    async function square(src,n){n=n||256;const i=await loadImg(src),c=document.createElement("canvas"),w=i.naturalWidth||512,h=i.naturalHeight||512,m=Math.min(w,h);c.width=c.height=n;
+      c.getContext("2d").drawImage(i,(w-m)/2,(h-m)/2,m,m,0,0,n,n);return c.toDataURL("image/jpeg",.88)}
     async function drawIcon(g){
       const code=g.html.replace(DATA,"").replace(/<meta name="gf-icon"[^>]*>/i,"").slice(0,6000);
-      const r=await fetch(SB+"/functions/v1/gemini",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+await token(),"Content-Type":"application/json"},body:JSON.stringify({mode:"fast",skill:"icon",contents:[{role:"user",parts:[{text:"Значок для проекта «"+g.title+"». Начало её кода:\n"+code}]}]})});
+      return drawFrom("Значок для проекта «"+g.title+"». Начало её кода:\n"+code,256);
+    }
+    /* рисует значок по тексту: ИИ отвечает SVG, приложение превращает его в квадратную картинку */
+    async function drawFrom(text,size){
+      const r=await fetch(SB+"/functions/v1/gemini",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+await token(),"Content-Type":"application/json"},body:JSON.stringify({mode:"fast",skill:"icon",contents:[{role:"user",parts:[{text}]}]})});
       if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error((j.error&&j.error.message)||"HTTP "+r.status)}
       let t="";for(const l of (await r.text()).split("\n")){if(!l.startsWith("data:"))continue;try{t+=((JSON.parse(l.slice(5)).candidates[0].content.parts)||[]).filter(p=>!p.thought).map(p=>p.text||"").join("")}catch(e){}}
       const svg=t.match(/<svg[\s\S]*<\/svg>/i);if(!svg)throw new Error("значок не получился, попробуй ещё раз");
-      return square("data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg[0]));
+      return square("data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg[0]),size);
     }
     async function toHome(g,row){
       if(!g.html){try{const r=await rest("ga_games?id=eq."+g.id+"&select=html");if(r&&r[0])g.html=r[0].html}catch(e){}}
@@ -462,7 +491,7 @@
       web:{name:"Web Forge",icon:"🌐",hint:"Опиши сайт, и я соберу его. Готовый сайт приходит ссылкой.",try:["Сайт-визитка","Лендинг для кофейни","Предложи идею сайта"]}};
     let mine=["game"];
     function kindOf(c){const m=[...c.m].reverse().find(m=>m.g);if(m)return m.g.kind||kindIn(m.g.html)||"game";return SKILLS[c.skill]?c.skill:"game"}
-    function loadSkills(){api({action:"usage"}).then(u=>{if(u.skills){mine=u.skills;if(!chat().m.length)render()}}).catch(()=>{})}
+    function loadSkills(){api({action:"usage"}).then(u=>{if(u.skills){mine=u.skills;if(!chat().m.length)render()}}).catch(()=>{});api({action:"ref_check"}).catch(()=>{})}
 
     /* ---------- агент ---------- */
     const DATA=/data:image\/[a-z]+;base64,[A-Za-z0-9+\/=]+/g;
@@ -495,12 +524,15 @@
 
     async function ask(c,partial,onText,think){
       const {req,hist,fill,lg,code}=build(c);
+      /* проверки и исправления идут на лёгкой модели, чтобы не тратить лимит Pro */
+      const lastM=c.m[c.m.length-1],light=!quick&&!!lastM&&lastM.r==="u"&&!!lastM.check&&/^\[Автопроверка\]/.test(lastM.t||"")&&!/Правка не вставилась/.test(lastM.t||"");
       if(partial)hist.push({role:"model",parts:[{text:partial}]},{role:"user",parts:[{text:"Ответ оборвался. Продолжи ровно с того символа, на котором остановился. Ничего не повторяй, не извиняйся и не начинай заново."}]});
       let text=partial||"",done="",added="";
       const fail=(msg)=>{const e=new Error(msg);e.partial=text;return e};
       try{
-        const r=await fetch(SB+"/functions/v1/gemini",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+await token(),"Content-Type":"application/json"},body:JSON.stringify(Object.assign({contents:hist,think,mode:quick?"fast":"pro"},req)),signal:ctl&&ctl.signal});
+        const r=await fetch(SB+"/functions/v1/gemini",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+await token(),"Content-Type":"application/json"},body:JSON.stringify(Object.assign({contents:hist,think,mode:quick?"fast":"pro",light},req)),signal:ctl&&ctl.signal});
         if(!r.ok){const j=await r.json().catch(()=>({}));let m=(j.error&&j.error.message)||j.message||("HTTP "+r.status);if(j.resetAt)m+=" Вернётся: "+when(j.resetAt)+".";const x=fail(m);x.cut=r.status===504||r.status===546;throw x}
+        if(!quick&&!light&&r.headers.get("X-Forge-Model")==="lite"&&Date.now()-(window.liteNoted||0)>60000){window.liteNoted=Date.now();note("⚠️ Лимит Hammer Pro на сегодня закончился, этот ответ сделал Hammer Fast. Качество может быть ниже.",null,"mut")}
         const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
         for(;;){const {value,done:end}=await rd.read();if(end)break;
           buf+=dec.decode(value,{stream:true});const lines=buf.split("\n");buf=lines.pop();
@@ -519,6 +551,7 @@
       return n?code:null;
     }
     function parse(t,fill,lg,code){
+      t=clean(t);
       const q=t.indexOf("[[PATCH]]");
       if(q>=0){const pre=t.slice(0,q).trim(),html=lg&&patch(t.slice(q),code);
         if(!html)return[{r:"a",t:"Не смог аккуратно вставить правку, старая версия цела.",o:["Перепиши игру целиком с этим изменением"]}];
@@ -540,6 +573,14 @@
     function harness(test){
       var errs=[],add=function(e){e=String(e).slice(0,200);if(errs.length<6&&errs.indexOf(e)<0)errs.push(e)};
       var g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){if(String(t).indexOf("webgl")===0)o=Object.assign({},o,{preserveDrawingBuffer:true});return g.call(this,t,o)};
+      try{var md=navigator.mediaDevices;if(!md){Object.defineProperty(navigator,"mediaDevices",{value:{},configurable:true});md=navigator.mediaDevices}
+        md.getUserMedia=function(c){return new Promise(function(ok){var st=new MediaStream();
+          if(c&&c.video){var cv=document.createElement("canvas");cv.width=640;cv.height=480;var x=cv.getContext("2d"),n=0;(function d(){x.fillStyle="hsl("+(n++*7%360)+",45%,40%)";x.fillRect(0,0,640,480);x.fillStyle="#f4c9a6";x.beginPath();x.arc(320,230,110,0,7);x.fill();setTimeout(d,100)})();cv.captureStream(10).getVideoTracks().forEach(function(t){st.addTrack(t)})}
+          if(c&&c.audio){try{var ac=new AudioContext(),o=ac.createOscillator(),ds=ac.createMediaStreamDestination();o.connect(ds);o.start();ds.stream.getAudioTracks().forEach(function(t){st.addTrack(t)})}catch(e){}}
+          ok(st)})};
+        md.enumerateDevices=function(){return Promise.resolve([{kind:"videoinput",deviceId:"t",label:"test"},{kind:"audioinput",deviceId:"t",label:"test"}])}}catch(e){}
+      try{var ge=navigator.geolocation,pos=function(){return{coords:{latitude:38.56,longitude:68.79,accuracy:20,altitude:null,altitudeAccuracy:null,heading:null,speed:null},timestamp:Date.now()}};
+        if(ge){ge.getCurrentPosition=function(ok){setTimeout(function(){ok(pos())},50)};ge.watchPosition=function(ok){setTimeout(function(){ok(pos())},50);return 1};ge.clearWatch=function(){}}}catch(e){}
       window.onerror=function(e){add(e)};addEventListener("unhandledrejection",function(e){add(e.reason)});
       var ce=console.error;console.error=function(){add([].join.call(arguments," "));ce.apply(console,arguments)};
       window.GF={isHost:true,me:"Ты",myId:"a",peer:"Друг",players:[{id:"a",name:"Ты"},{id:"b",name:"Друг"}],onStart:function(f){setTimeout(function(){f(window.GF)},100)},onMessage:function(){},onPeerLeft:function(){},send:function(){}};
@@ -592,27 +633,49 @@
     }
 
     /* живой ход работы */
+    /* цели: агент пишет список целей, а по ходу кода ставит метки G1, G2 и так далее */
+    const GRE=/\[\[GOALS\]\]([\s\S]*?)(?:\[\[\/GOALS\]\]|(?=\[\[[A-Z])|$)/,MRE=/\/\*G\d+\*\/|<!--G\d+-->/g;
+    const clean=t=>t.replace(GRE,"").replace(MRE,"").replace(/^\s+/,"");
+    function goalsOf(t){const m=t.match(GRE);if(!m)return[];let s=m[1];
+      if(!/\[\[\/GOALS\]\]/.test(m[0])&&m.index+m[0].length>=t.length){const i=s.lastIndexOf("\n");s=i<0?"":s.slice(0,i)}
+      return s.split("\n").map(x=>x.replace(/^\s*(?:[-*•]|\d+[.)])\s*/,"").trim().slice(0,70)).filter(Boolean).slice(0,7)}
+    const goalsText=p=>{const g=p&&p.goals?p.goals():[];return g.length?"Цели:\n"+g.map(x=>"✓ "+x).join("\n")+"\n\n":""};
     function progress(){
-      const w=el("div","msg");w.append(el("div","av"));const b=el("div","b"),plan=el("div"),st=el("div","mut","Читаю задачу…");
-      const d=el("div","dots");d.append(el("i"),el("i"),el("i"));b.append(plan,d,st);w.append(b);$("#log").append(w);$("#log").scrollTop=1e9;
+      const w=el("div","msg");w.append(el("div","av"));const b=el("div","b"),plan=el("div"),chk=el("div","goals"),st=el("div","mut","Читаю задачу…");
+      const d=el("div","dots");d.append(el("i"),el("i"),el("i"));b.append(plan,chk,d,st);
+      let goals=[],done=new Set(),all=false,fin=false;
+      const draw=()=>{chk.textContent="";if(!goals.length)return;let now=false;
+        goals.map((x,i)=>[x,all||done.has(i+1)]).concat([["Проверить, что всё работает",fin]]).forEach(([x,ok])=>{
+          const r=el("div","g"+(ok?" ok":!now?" now":""));if(!ok)now=true;r.append(el("i",null,ok?"✓":""),el("span",null,x));chk.append(r)})};w.append(b);$("#log").append(w);$("#log").scrollTop=1e9;
       const t0=Date.now();let stage="Думаю над задачей";
       const iv=setInterval(()=>st.textContent=stage+"… "+Math.round((Date.now()-t0)/1000)+" с",500);
       return{
         text(t){const log=$("#log"),low=log.scrollHeight-log.scrollTop-log.clientHeight<80;
+          if(!all){const gs=goalsOf(t);if(gs.length&&gs.join("|")!==goals.join("|")){goals=gs;done=new Set()}
+            for(const m of t.matchAll(/\/\*G(\d+)\*\/|<!--G(\d+)-->/g))done.add(+(m[1]||m[2]));draw()}
+          t=clean(t);
           const g=t.search(/\[\[(GAME|PATCH|TEST|ASSETS)\]\]/);plan.textContent=(g>=0?t.slice(0,g):t).replace(/\[\[?[A-Z]*\]?\]?.*$/s,"").trim();
           if(g>=0){const n=t.slice(g).split("\n").length;stage=(t.startsWith("[[PATCH]]",g)?"🔧 Вношу правки: ":"✍️ Пишу код: ")+n+" строк"}else stage="📝 Составляю план";
           if(low)log.scrollTop=1e9},
-        stage(s){stage=s},
+        stage(s){stage=s;if(/^(🧪|🎮|🧐|💾)/.test(s)){all=true;if(s.startsWith("💾"))fin=true;draw()}},
+        goals(){return goals.slice()},
         stop(){clearInterval(iv);w.remove()}
       };
     }
     const MAX_FIX=3;
     /* ответ, который сам дописывается после обрыва (сервер обрывает слишком долгие ответы) */
     async function askAll(c,partial,onText){
-      let think;
-      for(let n=0;;n++){
+      let think,fails=0,away=0;
+      for(;;){
+        const t0=Date.now();
         try{return await ask(c,partial,onText,think)}
-        catch(e){if(!e.cut||n>=3)throw e;if((e.partial||"").length>100)partial=e.partial;else{partial="";think="medium"}}
+        catch(e){
+          if(e.stop||!e.cut)throw e;
+          const was=hiddenAt>=t0||document.hidden; // обрыв из-за того, что приложение свернули
+          if(document.hidden)await whenVisible();
+          if(was&&away<20)away++;else{if(fails>=3)throw e;fails++}
+          if((e.partial||"").length>100)partial=e.partial;else{partial="";think="medium"}
+        }
       }
     }
     function splitTest(text){
@@ -662,17 +725,41 @@
     async function finish(c,g,p){
       const r=await polish(c,g,p);delete c.work;
       if(r.ok){await deliver(c,r.g,p);
-        c.m.push({r:"a",t:(quick?"Проверил запуск и пробные нажатия: ошибок нет":"Проверил проект: тесты и пробные нажатия прошли без ошибок")+(r.fixes?", перед этим сам исправил найденное":"")+".",img:r.shot?[r.shot]:undefined,shot:1})}
+        c.m.push({r:"a",t:goalsText(p)+(quick?"Проверил запуск и пробные нажатия: ошибок нет":"Проверил проект: тесты и пробные нажатия прошли без ошибок")+(r.fixes?", перед этим сам исправил найденное":"")+".",img:r.shot?[r.shot]:undefined,shot:1})}
       else c.m.push({r:"a",draft:r.g,t:(userStop?"Остановлено. Проект не проверен до конца: можно продолжить проверку или показать как есть.":"Проект пока не отдаю: "+(r.stopped?"проверка прервалась. "+r.stopped:"не всё смог исправить."))+(r.errs.length?"\nОсталось:\n- "+r.errs.join("\n- "):"")+(r.g.prev?"\nПрошлая версия не тронута.":"")});
       if(r.ok&&kindIn(r.g.html)!=="game"&&/ForgeDB\./.test(r.g.html||""))c.m.push({r:"a",t:"В проекте есть общая база данных и вход. Чтобы он работал у всех людей, а не только на этом телефоне, его нужно опубликовать.",host:{}});
     }
     const SEND_SVG=$("#go").innerHTML,STOP_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2.2" fill="currentColor" stroke="none"/></svg>';
     function setStop(on){const g=$("#go");g.classList.toggle("stop",on);document.body.classList.toggle("working",on);g.disabled=false;g.title=on?"Остановить":"Отправить";g.setAttribute("aria-label",g.title);g.innerHTML=on?STOP_SVG:SEND_SVG}
     function stopWork(){if(!ctl||userStop)return;userStop=true;if(curP)curP.stage("⏹ Останавливаю");ctl.abort()}
+    /* фон: экран не гаснет, обрыв при сворачивании переживаем, по окончании шлём уведомление */
+    async function lockOn(){try{if("wakeLock" in navigator&&!wl){wl=await navigator.wakeLock.request("screen");wl.addEventListener("release",()=>{wl=null})}}catch(e){wl=null}}
+    function lockOff(){try{wl&&wl.release()}catch(e){}wl=null}
+    const whenVisible=()=>document.hidden?new Promise(r=>{const f=()=>{if(!document.hidden){document.removeEventListener("visibilitychange",f);r()}};document.addEventListener("visibilitychange",f)}):Promise.resolve();
+    document.addEventListener("visibilitychange",()=>{if(document.hidden)hiddenAt=Date.now();else{if(busy&&ctl)lockOn();if(document.title.startsWith("✅"))document.title="Forge Hub"}});
+    /* разрешение на уведомления просим один раз, в момент первой отправки сообщения */
+    function askNotif(){try{if(ls.get("gf_nq"))return;
+        if(typeof GFNative!=="undefined"){ls.set("gf_nq","1");GFNative.ask();return}
+        if("Notification" in window&&Notification.permission==="default"){ls.set("gf_nq","1");Notification.requestPermission()}}catch(e){}}
+    async function notifyDone(body){
+      try{
+        if(typeof GFNative!=="undefined"){GFNative.notify(body);return}
+        if(!("Notification" in window)||Notification.permission!=="granted")return;
+        const reg=("serviceWorker" in navigator)?await navigator.serviceWorker.getRegistration():null,o={body,tag:"gf-done",renotify:true};
+        if(reg&&reg.showNotification){await reg.showNotification("Forge Hub",o);return}
+        const n=new Notification("Forge Hub",o);n.onclick=()=>{window.focus();n.close()};
+      }catch(e){}
+    }
+    function doneNote(fresh){
+      if(userStop||!document.hidden)return;
+      const t=fresh.find(x=>x.g)?"Проект «"+fresh.find(x=>x.g).g.title+"» готов":fresh.some(x=>x.draft)?"Проект собран, но нужна проверка":fresh.some(x=>x.err)?"Работа остановилась, загляни в чат":"Агент ответил";
+      document.title="✅ "+t;notifyDone(t);
+    }
+    try{if("serviceWorker" in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register("sw.js").catch(()=>{})}catch(e){}
     async function work(c,job){
-      busy=true;quick=mode==="fast";ctl=new AbortController();userStop=false;setStop(true);const p=progress();curP=p;
+      busy=true;quick=mode==="fast";ctl=new AbortController();userStop=false;setStop(true);lockOn();const before=new Set(c.m),p=progress();curP=p;
       try{await job(p)}
-      finally{delete c.pend;save();syncChat(c);p.stop();busy=false;ctl=null;curP=null;setStop(false);render()}
+      finally{delete c.pend;save();syncChat(c);p.stop();busy=false;ctl=null;curP=null;lockOff();setStop(false);const fresh=c.m.filter(x=>!before.has(x));render();doneNote(fresh)}
     }
     function keepFixing(c,m){if(busy)return;const g=m.draft;c.m.splice(c.m.indexOf(m),1);render();work(c,p=>finish(c,g,p))}
     function showDraft(c,m){if(busy)return;const g=m.draft;c.m.splice(c.m.indexOf(m),1);work(c,p=>deliver(c,g,p))}
@@ -727,7 +814,7 @@
     }
     function resume(c,m){if(busy)return;const partial=m.res.partial;c.m.splice(c.m.indexOf(m),1);save();render();run(c,partial)}
     async function send(text,shot){
-      if(busy||(!text&&!pics.length&&!vid&&!codes.length))return;
+      if(busy||(!text&&!pics.length&&!vid&&!codes.length))return;askNotif();
       const inv=text.match(/GF:([0-9a-f-]{36}):([a-z0-9]{6,20})/i);if(inv){runPlayer(inv[1],inv[2],true);return}
       if(isBot(chat())){if(pics.length||vid||codes.length){pics=[];vid=null;codes=[];drawPics();note("В Bot Forge вложения пока не читаются, опиши словами.")}botSend(chat(),text);return}
       const c=chat(),m={r:"u",t:text||(vid?"Посмотри на видео":codes.length&&!pics.length?"Посмотри на файл":"Посмотри на фото")};
@@ -742,7 +829,7 @@
 
     /* ---------- настройки, лимиты, проекты, админ ---------- */
     async function api(body){
-      const r=await fetch(SB+"/functions/v1/gemini",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+(body.action==="signup"?AK:await token()),"Content-Type":"application/json"},body:JSON.stringify(body)});
+      const r=await fetch(SB+"/functions/v1/gemini",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+(body.action==="signup"||body.action==="tglogin"?AK:await token()),"Content-Type":"application/json"},body:JSON.stringify(body)});
       const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error((j.error&&j.error.message)||j.message||("HTTP "+r.status));return j;
     }
     async function loadGames(){games=await rest("ga_games?select=id,title")||[];return games}
@@ -775,7 +862,7 @@
         const card=(id,text,have,rows)=>{const c=el("div","plan"+(id==="pro"?" pro":""));c.append(el("h4",null,GOODS[id]),el("p",null,text));
           if(rows){const t=el("table");for(const r of rows){const tr=el("tr");tr.append(el("td",null,r[0]),el("td",null,r[1]));t.append(tr)}c.append(t)}
           const b=btn(have?"Уже есть ✓":"Получить бесплатно"," f");b.disabled=have;
-          b.onclick=async()=>{b.disabled=true;try{await rpc("ga_buy",{p_item:id});const u=await api({action:"usage"});if(u.skills)mine=u.skills;await loadMe();render();await openShop(id)}catch(e){let t="Не получилось, попробуй позже";try{t=JSON.parse(e.message).message||t}catch(x){}b.textContent=t}};
+          b.onclick=async()=>{b.disabled=true;try{await rpc("ga_buy",{p_item:id});api({action:"ref_check"}).catch(()=>{});const u=await api({action:"usage"});if(u.skills)mine=u.skills;await loadMe();render();await openShop(id)}catch(e){let t="Не получилось, попробуй позже";try{t=JSON.parse(e.message).message||t}catch(x){}b.textContent=t}};
           c.append(b);box.append(c);if(id===want)setTimeout(()=>c.scrollIntoView({block:"center"}))};
         card("pro","В 8 раз больше запросов. Лимит общий для Fast и Pro.",m.pro,[["Запросов в день","160"],["Запросов в неделю","640"],["Проектов","15"]]);
         if(m.pro)card("slots","Ещё пять мест поверх твоих "+m.limit+".",false);
@@ -797,7 +884,7 @@
     async function openBots(){
       try{if(!(await loadMe()).bot){openShop("bot");return}}catch(e){note(e.message);return}
       newChat();const c=chat();c.skill="bot";c.title="🤖 Новый бот";
-      c.m.push({r:"a",bot:"",t:"Привет! Расскажи, какого бота хочешь. Я сам сделаю бота, мини-приложение внутри него и размещение, от тебя нужен только токен от @BotFather. Можешь и просто спросить, как всё это работает."});save();render();syncChat(c)}
+      c.m.push({r:"a",bot:"",t:"Привет! Расскажи, какого бота хочешь. Я сам сделаю бота, мини-приложение внутри него и размещение, от тебя нужен только токен от @BotFather. Могу также поменять имя, описание и аватарку бота (свою загрузишь или нарисую), а мини-приложение можно подключить по твоей ссылке: просто вставь её в чат. Можешь и просто спросить, как всё это работает."});save();render();syncChat(c)}
     const botIdOf=c=>[...c.m].reverse().map(m=>m.bot).find(x=>x)||"";
     const FIELD="width:100%;box-sizing:border-box;padding:10px 12px;margin:6px 0;border-radius:10px;border:1px solid #8886;background:transparent;color:inherit;font:inherit";
     function secretBox(m){
@@ -807,6 +894,22 @@
         const c=chat();TK[c.id]=f[0];i.value="";m.secret=null;c.m.push({r:"u",t:"🔑 Токен отправлен"});botTurn(c)};
       b.onclick=ok;i.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();ok()}};
       w.append(i,b,h);return w}
+    /* аватарка бота: своё фото или рисует ИИ, потом кнопка «Поставить» */
+    function photoBox(m){
+      const w=el("div"),img=el("img","ph"),msg=el("div","mut"),r=el("div","row"),file=el("input");
+      file.type="file";file.accept="image/*";file.hidden=true;img.hidden=true;let data="";
+      const up=btn("📷 Загрузить фото",m.photo.mode==="upload"?" f":""),gen=btn("✨ Сгенерировать",m.photo.mode==="generate"?" f":""),ok=btn("✅ Поставить аватарку"," f");ok.disabled=true;
+      const show=()=>{img.hidden=!data;if(data)img.src=data;ok.disabled=!data};
+      const lock=on=>{up.disabled=gen.disabled=on;ok.disabled=on||!data};
+      up.onclick=()=>file.click();
+      file.onchange=async()=>{const f=file.files[0];if(!f)return;const u=URL.createObjectURL(f);try{data=await square(u,512);msg.textContent="";show()}catch(e){msg.textContent=e.message}URL.revokeObjectURL(u);file.value=""};
+      gen.onclick=async()=>{lock(true);msg.textContent="Hammer рисует аватарку… (тратит 1 попытку)";
+        try{data=await drawFrom("Аватарка для Telegram-бота «"+chat().title.replace(/^🤖\s*/,"")+"». "+(m.photo.prompt||"")+" Круглая композиция, один яркий символ по центру, без текста.",512);msg.textContent="Готово. Не нравится? Сгенерируй другую.";show()}
+        catch(e){msg.textContent=e.message}lock(false)};
+      ok.onclick=async()=>{lock(true);msg.textContent="Ставлю аватарку…";const c=chat(),id=botIdOf(c);
+        try{const x=await botApi({action:"profile",id,photo:data});m.photo=null;c.m.push({r:"a",bot:id,t:x.text});save();syncChat(c);render()}
+        catch(e){msg.textContent=e.message;lock(false)}};
+      r.append(up,gen,ok);w.append(r,img,msg,file);return w}
     function hostBox(m){
       const w=el("div"),i=el("input"),r=el("div","row"),use=btn("Использовать эту ссылку"," f"),none=btn("Нет ссылки, размести сам"),
         h=el("div","mut",(m.host&&m.host.note)||"Если у тебя уже есть сайт, вставь ссылку. Если нет, нажми вторую кнопку: я сам размещу проект на GitHub Pages или Vercel.");
@@ -843,24 +946,32 @@
           if(r.kind==="ask")say(r.text,{o:r.options,ask:1,multi:r.multi?1:0});
           else if(r.kind==="secret")say(r.text,{secret:{ph:r.placeholder||""}});
           else if(r.kind==="host")say(r.text,{host:{note:r.note||""}});
-          else if(r.kind==="build"){
+          else if(r.kind==="profile"){
             if(r.text)say(r.text);
+            const pr=r.profile||{};
+            if(id&&(pr.name||pr.about||pr.short||pr.photo==="remove")){p.stage("✏️ Меняю профиль бота");
+              const x=await botApi({action:"profile",id,name:pr.name,about:pr.about,short:pr.short,remove_photo:pr.photo==="remove"});say(x.text)}
+            if(id&&(pr.photo==="upload"||pr.photo==="generate"))say("Выбери картинку для аватарки бота:",{photo:{mode:pr.photo,prompt:r.photo_prompt||""}})}
+          else if(r.kind==="build"){
+            if(r.host)c.host=r.host;
+            if(r.text)say(r.text);
+            if(r.drop_app&&id){p.stage("🧹 Убираю мини-приложение");await botApi({action:"dropapp",id});say("Мини-приложение убрано: кнопка из меню бота пропала.")}
             if(r.bot||!id){
               p.stage(mode==="pro"?"🔨 Пишу бота, тестирую и чиню":"⚡ Пишу бота");
-              const b=await botApi({action:"save",id,token:TK[c.id]||"",desc:r.brief,pro:mode==="pro",app:!!r.app});
+              const b=await botApi({action:"save",id,token:TK[c.id]||"",desc:r.brief,pro:mode==="pro",app:!!r.app,replace:!!r.replace});
               id=b.id;delete TK[c.id];
               say(b.about+"\n\nПроверок пройдено: "+b.tests+".",{bot:id,url:b.link})}
             if(r.app){
               p.stage("📱 Делаю мини-приложение и размещаю");
-              const a=await botApi({action:"miniapp",id,brief:r.app_brief||r.brief,host:c.host||{hub:true},pro:mode==="pro"});
-              say("📱 Мини-приложение готово и подключено к боту.\n"+(a.note||"")+"\nНапиши боту любое сообщение: внизу появится кнопка «Открыть приложение». Что изменить, пиши здесь.",{bot:id,url:a.url,ul:"Открыть мини-приложение"})}
-            if(!r.bot&&!r.app)say("Готово. Что ещё сделать?")}
+              const a=await botApi({action:"miniapp",id,brief:r.app_brief||r.brief,host:c.host||{hub:true},pro:mode==="pro",replace:!!r.replace});
+              say("📱 Мини-приложение готово и подключено к боту.\n"+(a.note||"")+"\nКнопка «📱 Открыть» появилась в меню бота (слева от поля ввода). Что изменить, пиши здесь.",{bot:id,url:a.url,ul:"Открыть мини-приложение"})}
+            if(!r.bot&&!r.app&&!r.drop_app)say("Готово. Что ещё сделать?")}
           else say(r.text||"Не понял, повтори, пожалуйста.")}
-      }catch(e){say(e.message)}
+      }catch(e){say(e.message,{err:1})}
       p.stop();busy=false;$("#go").disabled=false;save();syncChat(c);render()}
     /* ---------- данные и аналитика проектов ---------- */
     async function dbApi(body){
-      const r=await fetch(SB+"/functions/v1/appdb",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+await token(),"Content-Type":"application/json"},body:JSON.stringify(body)});
+      const r=await fetch(SB+"/functions/v1/appdb",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+await token(),"Content-Type":"application/json"},body:JSON.stringify(body)}).catch(()=>{throw new Error("нет ответа от функции appdb. Проверь интернет. Если он есть, функция appdb не создана в Supabase или в ней нет CORS-заголовков")});
       const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("Функция appdb не отвечает ("+r.status+")"));return j}
     const dataBack=(box,f)=>{const b=btn("← Назад");b.onclick=f;box.append(b)};
     const fmtT=t=>new Date(t).toLocaleString([],{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
@@ -928,12 +1039,60 @@
         l.href=u;l.download=(a.app||"data")+".json";document.body.append(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);b.textContent="✓ Скачано"}
       catch(e){b.textContent="Ошибка: "+String(e.message).slice(0,60)}
       b.disabled=false;setTimeout(()=>{b.textContent=t},4000)}
+    /* ---------- друзья, галерея, ремикс ---------- */
+    async function openFriends(){
+      const box=$("#cfgbox");$("#keybox header b").textContent="Друзья";box.replaceChildren(el("div","mut","Загрузка…"));
+      const back=btn("← Назад");back.onclick=openCfg;
+      try{const r=await api({action:"ref_info"}),link=TG_BOT?"https://t.me/"+TG_BOT+"?startapp=ref_"+r.code:(playBase()||"")+"?ref="+r.code;
+        box.replaceChildren(back,el("h3",null,"🎁 Пригласи друга"),
+          el("div",null,"Друг, который войдёт по твоей ссылке, получит +2 попытки в день на 30 дней. А ты получаешь +2 попытки в день на 30 дней за каждую его покупку (скилл или Bot Forge). Максимум 20 таких наград."),
+          el("div","mut","Друзей пришло: "+r.friends+" · Твой действующий бонус: +"+r.bonus+" в день"),el("div","lnk",link));
+        const sh=btn("📤 Отправить ссылку"," f");
+        sh.onclick=()=>{const t="Попробуй Forge Hub: ИИ сам делает игры, сайты и Telegram-ботов.";
+          if(TGW&&TG_BOT&&TGW.openTelegramLink)TGW.openTelegramLink("https://t.me/share/url?url="+encodeURIComponent(link)+"&text="+encodeURIComponent(t));
+          else if(navigator.share)navigator.share({text:t+"\n"+link}).catch(()=>{});
+          else copyText(link,()=>{sh.textContent="Скопировано ✓"})};
+        box.append(sh)}
+      catch(e){box.replaceChildren(back,el("div","mut","Не загрузилось: "+e.message+". Проверь, что выполнен forgesocial.sql и обновлена функция gemini."))}
+    }
+    async function publish(g,row){
+      if(!g.html){try{const r=await rest("ga_games?id=eq."+g.id+"&select=html");if(r&&r[0])g.html=r[0].html}catch(e){}}
+      if(!g.html){note("Проект ещё не загружен.",row);return}
+      try{await saveGame(g)}catch(e){if(/GAME_LIMIT/.test(e.message))openShop("pro");note(/GAME_LIMIT/.test(e.message)?"Лимит проектов заполнен: удали ненужный в ⚙.":"Не удалось сохранить проект в базе.",row);return}
+      try{await api({action:"gallery_publish",id:g.id,kind:g.kind||kindIn(g.html)||"game"});note("🖼 Проект в галерее. Другие смогут играть и делать копию.",row)}
+      catch(e){note(e.message,row)}
+    }
+    async function remix(it,b){
+      b.disabled=true;b.textContent="Копирую…";
+      try{const r=await api({action:"gallery_remix",id:it.id}),g={id:uid(),title:r.title,html:r.html,mp:r.mp,kind:r.kind};
+        await saveGame(g);if(!games.some(x=>x.id===g.id))games.push({id:g.id,title:g.title});
+        newChat();const c=chat();c.title=String(g.title).slice(0,32);
+        c.m.push({r:"a",t:"Сделал копию «"+g.title+"» из галереи. Напиши, что в ней изменить."},{r:"a",g});
+        save();syncChat(c);$("#keybox").classList.remove("on");render()}
+      catch(e){b.disabled=false;b.textContent=/GAME_LIMIT/.test(e.message)?"Лимит проектов":"Ошибка: "+String(e.message).slice(0,50);if(/GAME_LIMIT/.test(e.message))openShop("pro")}
+    }
+    async function openGallery(){
+      $("#keybox").classList.add("on");$("#keybox header b").textContent="Галерея";const box=$("#cfgbox");box.replaceChildren(el("div","mut","Загрузка…"));
+      try{const r=await api({action:"gallery_list"});box.replaceChildren();
+        const x=btn("← Закрыть");x.onclick=()=>$("#keybox").classList.remove("on");
+        box.append(x,el("h3",null,"🖼 Галерея проектов"),el("div","mut","Играй в чужие проекты и нажимай «Сделать такую же»: копия появится у тебя, и её можно менять."));
+        if(!r.items.length)box.append(el("div","mut","Пока пусто. Опубликуй свой проект кнопкой «🖼 В галерею» под ним в чате."));
+        for(const it of r.items){const c=el("div","card"),row=el("div","row");
+          c.append(el("b",null,(it.mp?"👥":SKILLS[it.kind]?SKILLS[it.kind].icon:"🎮")+" "+it.title),el("div","mut","Автор: "+it.author+" · 🔁 "+it.remixes));
+          const pl=btn("▶ Открыть"," f");pl.onclick=()=>{$("#keybox").classList.remove("on");runPlayer(it.id,"",true)};
+          const rm=btn("🔁 Сделать такую же");rm.onclick=()=>remix(it,rm);row.append(pl,rm);
+          if(it.mine){const del=btn("Убрать");sure(del,async()=>{await api({action:"gallery_unpublish",id:it.id});c.remove()});row.append(del)}
+          c.append(row);box.append(c)}}
+      catch(e){const b=btn("← Закрыть");b.onclick=()=>$("#keybox").classList.remove("on");box.replaceChildren(b,el("div","mut","Галерея не открылась: "+e.message+". Проверь, что выполнен forgesocial.sql и обновлена функция gemini."))}
+    }
     async function openCfg(){
       $("#keybox").classList.add("on");$("#keybox header b").textContent="Настройки";const box=$("#cfgbox");box.replaceChildren(el("div","mut","Загрузка…"));
       try{
         const u=await api({action:"usage"});await loadGames();await loadMe().catch(()=>{});if(u.skills)mine=u.skills;box.replaceChildren();
         box.append(el("h3",null,"👤 "+u.name),el("h3",null,"Использование"),bar("Сегодня",u.day),bar("За неделю",u.week),el("div","mut",forecast(u.week)));
+        if(u.bonus)box.append(el("div","mut","🎁 Бонус за друзей: +"+u.bonus+" попыток в день, уже учтён в лимите."));
         const shop=btn("🛍 Магазин (бета)"," f");shop.onclick=openShop;box.append(shop);const dat=btn("📊 Данные и аналитика"," f");dat.onclick=openData;box.append(dat);
+        const fr=btn("🎁 Друзья и бонусы"," f");fr.onclick=openFriends;box.append(fr);
         box.append(el("h3",null,"Мои проекты: "+games.length+" из "+LIM));
         for(const g of games){const r=el("div","it"),d=btn("Удалить");sure(d,async()=>{await removeProject(g.id);await openCfg()});
           const s=el("span",null,"🎮 "+g.title);s.onclick=()=>{const c=db.chats.find(c=>c.m.some(m=>m.g&&m.g.id===g.id));if(c){$("#keybox").classList.remove("on");openChat(c.id)}};r.append(s,d);box.append(r)}
@@ -990,8 +1149,9 @@
     $("#x3").onclick=()=>$("#keybox").classList.remove("on");
     for(const c of db.chats)if(c.work){c.m.push({r:"a",t:"Проверка прервалась. Проект сохранён черновиком.",draft:c.work});delete c.work}
     for(const c of db.chats)if(c.pend){c.m.push({r:"a",err:1,t:"Работа прервалась. Сделанное сохранено.",res:{partial:c.pend}});delete c.pend}
-    if(!session()){authScreen();return}
+    if(!session()){authScreen();if(TGW)tgLogin();return}
     if(!db.cur||!chat())newChat();else render();
+    claimRef();
     loadGames().catch(()=>{});
     loadSkills();
     loadMe().catch(()=>{});
@@ -1044,7 +1204,7 @@
     function mount(online){
       if(frame)frame.remove();
       var add=ERR+(online?BRIDGE:"")+(kindIn(html)==="app"?APPBRIDGE:""),h=/<head[^>]*>/i.test(html)?html.replace(/<head[^>]*>/i,function(m){return m+add}):add+html;
-      frame=document.createElement("iframe");frame.setAttribute("sandbox","allow-scripts allow-pointer-lock");frame.setAttribute("allow","fullscreen");frame.srcdoc=h;
+      frame=document.createElement("iframe");frame.setAttribute("sandbox","allow-scripts allow-pointer-lock");frame.setAttribute("allow","fullscreen; camera; microphone; geolocation; accelerometer; gyroscope");frame.srcdoc=h;
       document.body.append(frame);
     }
     var list=[],all=[],max=2;
