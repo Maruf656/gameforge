@@ -175,7 +175,7 @@
     </style>
 </head>
 <body>
-<header><button class="ib" id="menu" type="button" aria-label="Мои чаты"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button><span class="logo" aria-hidden="true"></span><b id="title">Forge Hub</b><button class="ib" id="shopb" type="button" aria-label="Магазин"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 11H7L6 8z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg></button><button class="ib" id="cfg" type="button" aria-label="Настройки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button><button class="ib" id="new" type="button" aria-label="Новый чат"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></header>
+<header><button class="ib" id="menu" type="button" aria-label="Мои чаты"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button><span class="logo" aria-hidden="true"></span><b id="title">Forge Hub</b><button class="pill" id="en" type="button" style="display:none" aria-label="Энергия"></button><button class="ib" id="shopb" type="button" aria-label="Магазин"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 11H7L6 8z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg></button><button class="ib" id="cfg" type="button" aria-label="Настройки"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button><button class="ib" id="new" type="button" aria-label="Новый чат"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></header>
 <div id="log"></div>
 <div id="pics"></div>
 <form id="f"><div class="box">
@@ -198,13 +198,13 @@
 
 <div class="ov" id="auth"><header><span class="logo" aria-hidden="true"></span><b>Forge Hub</b></header>
     <div class="pad"><input id="un" maxlength="15" placeholder="Имя пользователя" autocomplete="username"><input id="pw" type="password" placeholder="Пароль (от 6 символов)" autocomplete="current-password">
-        <button class="pill f" id="in" type="button">Войти</button><button class="pill" id="reg" type="button">Создать аккаунт</button><div class="mut" id="amsg"></div></div></div>
+        <button class="pill f" id="in" type="button">Войти</button><button class="pill" id="reg" type="button">Создать аккаунт</button><button class="pill" id="tgb" type="button" hidden>✈️ Войти через Telegram</button><div class="mut" id="amsg"></div></div></div>
 
 <script>
     // Если приложение открыто не с сайта (например APK), впиши сюда его адрес один раз
     const APP_URL="https://maruf656.github.io/gameforge/";
-    // Юзернейм главного бота Forge Hub без @ (например "forgehub_bot"). Нужен для ссылок-приглашений внутри Telegram
-    const TG_BOT="";
+    // Юзернейм главного бота подтягивается сам (по секрету TG_BOT_TOKEN). Вписать вручную нужно, только если не работает
+    let TG_BOT="";
     const TGW=window.Telegram&&window.Telegram.WebApp&&window.Telegram.WebApp.initData?window.Telegram.WebApp:null;
     try{if(TGW){TGW.ready();TGW.expand()}}catch(e){}
     // ссылка друга: ?ref=КОД или startapp=ref_КОД запоминаем до входа
@@ -253,7 +253,13 @@
         catch(e){msg.textContent=e.message}
         $("#in").disabled=$("#reg").disabled=false};
       $("#in").onclick=()=>go(false);$("#reg").onclick=()=>go(true);
+      const tb=$("#tgb"); // в Telegram: повтор входа; в браузере: открыть Forge Hub в Telegram, там вход автоматический
+      if(TGW){tb.hidden=false;tb.textContent="✈️ Повторить вход через Telegram";tb.onclick=tgLogin}
+      else loadTgBot().then(b=>{if(!b)return;tb.hidden=false;tb.onclick=()=>{const r=ls.get("gf_ref");window.open("https://t.me/"+b+"?startapp="+(r?"ref_"+r:"login"),"_blank")}})
     }
+    async function loadTgBot(){if(TG_BOT)return TG_BOT;const c=ls.get("gf_tgbot");if(c){TG_BOT=c;return c}
+      try{const r=await fetch(SB+"/functions/v1/gemini",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+AK,"Content-Type":"application/json"},body:JSON.stringify({action:"tginfo"})}),j=await r.json();
+        if(j.bot){TG_BOT=j.bot;ls.set("gf_tgbot",j.bot)}}catch(e){}return TG_BOT}
     /* внутри Telegram вход без пароля: сервер проверяет подпись Telegram */
     async function tgLogin(){const msg=$("#amsg");msg.textContent="Входим через Telegram…";$("#in").disabled=$("#reg").disabled=true;
       try{const r=await api({action:"tglogin",initData:TGW.initData}),g=await grant("password",{email:r.email,password:r.password}),j=await g.json();
@@ -261,7 +267,7 @@
       catch(e){msg.textContent=e.message+" Можно войти по имени и паролю.";$("#in").disabled=$("#reg").disabled=false}}
     async function claimRef(){const code=ls.get("gf_ref");if(!code)return;
       try{const r=await api({action:"ref_claim",code});try{localStorage.removeItem("gf_ref")}catch(e){}
-        if(r.ok)note("🎁 За вход по приглашению: +"+r.bonus+" попытки в день на 30 дней.",null,"mut")}catch(e){}}
+        if(r.ok)note("🎁 За вход по приглашению: +"+r.bonus*20+" ⚡ энергии в день на 30 дней.",null,"mut")}catch(e){}}
     async function rest(path,opt){opt=opt||{};const t=await token();
       const r=await fetch(SB+"/rest/v1/"+path,{method:opt.method||"GET",body:opt.body,headers:Object.assign({apikey:AK,Authorization:"Bearer "+t,"Content-Type":"application/json"},opt.headers||{})});
       if(!r.ok)throw new Error(await r.text());try{return await r.json()}catch(e){return null}}
@@ -294,6 +300,7 @@
       const b=el("div","b",m.t);
       if(m.img)for(const s of m.img){const i=el("img","ph");i.src=s;b.append(i)}
       if(m.shop||(m.err&&/лимит/i.test(m.t)&&!/Gemini/.test(m.t))){const r=el("div","row"),p=btn("🛍 Увеличить лимит"," f");p.onclick=()=>openShop("pro");r.append(p);b.append(r)}
+      if(m.err&&/Энергия закончилась/.test(m.t||"")){const r=el("div","row"),p=btn("⚡ Пополнить энергию"," f");p.onclick=()=>openEnergy();r.append(p);b.append(r)}
       if(m.url){const r=el("div","row"),p=btn(m.ul||"Открыть бота и получать заявки"," f");p.onclick=()=>window.open(m.url,"_blank");r.append(p);b.append(r)}
       if(m.res){const r=el("div","row"),p=el("button","pill f",m.res.partial.length>100?"▶ Продолжить":"↻ Повторить");p.type="button";p.onclick=()=>resume(chat(),m);r.append(p);b.append(r)}
       if(m.draft){const r=el("div","row");for(const [txt,f,cls] of [["🔧 Продолжить чинить",keepFixing," f"],["Всё равно показать",showDraft,""]]){const p=el("button","pill"+cls,txt);p.type="button";p.onclick=()=>f(chat(),m);r.append(p)}b.append(r)}
@@ -440,7 +447,7 @@
           else location.assign(web+"?g="+g.id+(g.mp?"&r="+g.room:"")+"&add=1")}
         catch(e){g.html=old;msg.textContent=/GAME_LIMIT/.test(e.message)?"Лимит проектов заполнен: удали ненужный в ⚙.":(/fetch/i.test(e.message)?"Нет связи с сервером. Проверь интернет и нажми ещё раз.":"Не удалось сохранить: "+String(e.message||e).slice(0,120));busyNow(false)}};
       close.onclick=()=>ov.remove();
-      card.append(el("b",null,"Добавить на главный экран"),name,img,empty,up,gen,el("div","mut","Генерация тратит 1 попытку лимита"),msg,hint,add,close,file);ov.append(card);document.body.append(ov);show();
+      card.append(el("b",null,"Добавить на главный экран"),name,img,empty,up,gen,el("div","mut","Генерация значка немного тратит энергию"),msg,hint,add,close,file);ov.append(card);document.body.append(ov);show();
     }
 
     /* ---------- фото ---------- */
@@ -491,7 +498,7 @@
       web:{name:"Web Forge",icon:"🌐",hint:"Опиши сайт, и я соберу его. Готовый сайт приходит ссылкой.",try:["Сайт-визитка","Лендинг для кофейни","Предложи идею сайта"]}};
     let mine=["game"];
     function kindOf(c){const m=[...c.m].reverse().find(m=>m.g);if(m)return m.g.kind||kindIn(m.g.html)||"game";return SKILLS[c.skill]?c.skill:"game"}
-    function loadSkills(){api({action:"usage"}).then(u=>{if(u.skills){mine=u.skills;if(!chat().m.length)render()}}).catch(()=>{});api({action:"ref_check"}).catch(()=>{})}
+    function loadSkills(){api({action:"usage"}).then(u=>{if(u.energy)showEn(u.energy);if(u.skills){mine=u.skills;if(!chat().m.length)render()}}).catch(()=>{});api({action:"ref_check"}).catch(()=>{})}
 
     /* ---------- агент ---------- */
     const DATA=/data:image\/[a-z]+;base64,[A-Za-z0-9+\/=]+/g;
@@ -531,7 +538,7 @@
       const fail=(msg)=>{const e=new Error(msg);e.partial=text;return e};
       try{
         const r=await fetch(SB+"/functions/v1/gemini",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+await token(),"Content-Type":"application/json"},body:JSON.stringify(Object.assign({contents:hist,think,mode:quick?"fast":"pro",light},req)),signal:ctl&&ctl.signal});
-        if(!r.ok){const j=await r.json().catch(()=>({}));let m=(j.error&&j.error.message)||j.message||("HTTP "+r.status);if(j.resetAt)m+=" Вернётся: "+when(j.resetAt)+".";const x=fail(m);x.cut=r.status===504||r.status===546;throw x}
+        if(!r.ok){const j=await r.json().catch(()=>({}));let m=(j.error&&j.error.message)||j.message||("HTTP "+r.status);if(j.resetAt)m+=" Вернётся: "+when(j.resetAt)+".";if(r.status===402&&j.energy)showEn(j.energy);const x=fail(m);x.cut=r.status===504||r.status===546;throw x}
         if(!quick&&!light&&r.headers.get("X-Forge-Model")==="lite"&&Date.now()-(window.liteNoted||0)>60000){window.liteNoted=Date.now();note("⚠️ Лимит Hammer Pro на сегодня закончился, этот ответ сделал Hammer Fast. Качество может быть ниже.",null,"mut")}
         const rd=r.body.getReader(),dec=new TextDecoder();let buf="";
         for(;;){const {value,done:end}=await rd.read();if(end)break;
@@ -759,7 +766,7 @@
     async function work(c,job){
       busy=true;quick=mode==="fast";ctl=new AbortController();userStop=false;setStop(true);lockOn();const before=new Set(c.m),p=progress();curP=p;
       try{await job(p)}
-      finally{delete c.pend;save();syncChat(c);p.stop();busy=false;ctl=null;curP=null;lockOff();setStop(false);const fresh=c.m.filter(x=>!before.has(x));render();doneNote(fresh)}
+      finally{delete c.pend;save();syncChat(c);p.stop();busy=false;ctl=null;curP=null;lockOff();setStop(false);setTimeout(refreshEn,1500);const fresh=c.m.filter(x=>!before.has(x));render();doneNote(fresh)}
     }
     function keepFixing(c,m){if(busy)return;const g=m.draft;c.m.splice(c.m.indexOf(m),1);render();work(c,p=>finish(c,g,p))}
     function showDraft(c,m){if(busy)return;const g=m.draft;c.m.splice(c.m.indexOf(m),1);work(c,p=>deliver(c,g,p))}
@@ -832,6 +839,49 @@
       const r=await fetch(SB+"/functions/v1/gemini",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+(body.action==="signup"||body.action==="tglogin"?AK:await token()),"Content-Type":"application/json"},body:JSON.stringify(body)});
       const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error((j.error&&j.error.message)||j.message||("HTTP "+r.status));return j;
     }
+    /* ---------- энергия и покупка за Звёзды Telegram ---------- */
+    let EN=null;
+    function showEn(e){if(e)EN=e;const b=$("#en");if(!b)return;if(!EN){b.style.display="none";return}
+      b.style.display="";b.textContent=EN.admin?"⚡ ∞":"⚡ "+(EN.free+EN.paid);b.onclick=()=>openEnergy()}
+    async function refreshEn(){try{const u=await api({action:"usage"});if(u.energy)showEn(u.energy);return u}catch(e){return null}}
+    async function buyPack(id,b,done){
+      const t=b.textContent,fail=m=>{b.textContent=m;setTimeout(()=>{b.disabled=false;b.textContent=t},2500)};
+      b.disabled=true;b.textContent="Открываю счёт…";
+      try{
+        if(!(TGW&&TGW.openInvoice)){
+          const bot=await loadTgBot();
+          if(bot){b.disabled=false;b.textContent=t;window.open("https://t.me/"+bot,"_blank");return}
+          return fail("Оплата работает внутри Telegram")}
+        const r=await api({action:"energy_buy",pack:id}),before=EN?EN.paid:0;
+        TGW.openInvoice(r.link,async st=>{
+          if(st==="paid"){b.textContent="Оплачено, начисляю…";
+            for(let n=0;n<10;n++){await new Promise(z=>setTimeout(z,1500));const u=await refreshEn();if(u&&u.energy&&u.energy.paid>before)break}
+            if(done)done()}
+          else fail(st==="failed"?"Оплата не прошла":"Оплата отменена")});
+      }catch(e){fail("Ошибка: "+String(e.message||e).slice(0,50))}
+    }
+    function energyBlock(box,e,packs,again){
+      if(!e)return false;
+      box.append(el("h3",null,"⚡ Энергия"+(e.admin?": без ограничений":": "+(e.free+e.paid))));
+      if(e.admin)return true;
+      const o=el("div","bar"),i=el("i");i.style.width=Math.min(100,Math.round(e.free/Math.max(1,e.free_max)*100))+"%";o.append(i);
+      box.append(el("div",null,"Бесплатная: "+e.free+" из "+e.free_max),o,
+        el("div","mut","Бесплатная возвращается "+when(e.resetAt)+". Купленная: "+e.paid+", она не сгорает."),
+        el("div","mut","Каждый запрос тратит энергию по сложности: маленькая правка немного, большая игра больше. Hammer Fast в 4 раза дешевле."));
+      const ids=Object.keys(packs||{});
+      if(ids.length){box.append(el("h3",null,"Пополнить за Звёзды Telegram"));
+        for(const id of ids){const p=packs[id],b=btn("⚡ "+p.energy+" энергии за "+p.stars+" ⭐"," f");b.style.display="block";b.style.margin="6px 0";b.onclick=()=>buyPack(id,b,again);box.append(b)}
+        if(!TGW)box.append(el("div","mut","Звёзды оплачиваются внутри Telegram: кнопка откроет бота."))}
+      return true;
+    }
+    async function openEnergy(){
+      $("#keybox").classList.add("on");$("#keybox header b").textContent="Энергия";const box=$("#cfgbox");box.replaceChildren(el("div","mut","Загрузка…"));
+      try{const u=await api({action:"usage"});box.replaceChildren();
+        const x=btn("← Закрыть");x.onclick=()=>$("#keybox").classList.remove("on");box.append(x);
+        if(u.energy)showEn(u.energy);
+        if(!energyBlock(box,u.energy,u.packs,openEnergy))box.append(el("div","mut","Энергия ещё не включена на сервере: выполни energy.sql."))}
+      catch(e){box.replaceChildren(el("div","mut","Не загрузилось: "+e.message))}
+    }
     async function loadGames(){games=await rest("ga_games?select=id,title")||[];return games}
     async function removeProject(id){
       const gone=await rest("ga_games?id=eq."+id,{method:"DELETE",headers:{Prefer:"return=representation"}});
@@ -903,7 +953,7 @@
       const lock=on=>{up.disabled=gen.disabled=on;ok.disabled=on||!data};
       up.onclick=()=>file.click();
       file.onchange=async()=>{const f=file.files[0];if(!f)return;const u=URL.createObjectURL(f);try{data=await square(u,512);msg.textContent="";show()}catch(e){msg.textContent=e.message}URL.revokeObjectURL(u);file.value=""};
-      gen.onclick=async()=>{lock(true);msg.textContent="Hammer рисует аватарку… (тратит 1 попытку)";
+      gen.onclick=async()=>{lock(true);msg.textContent="Hammer рисует аватарку… (немного тратит энергию)";
         try{data=await drawFrom("Аватарка для Telegram-бота «"+chat().title.replace(/^🤖\s*/,"")+"». "+(m.photo.prompt||"")+" Круглая композиция, один яркий символ по центру, без текста.",512);msg.textContent="Готово. Не нравится? Сгенерируй другую.";show()}
         catch(e){msg.textContent=e.message}lock(false)};
       ok.onclick=async()=>{lock(true);msg.textContent="Ставлю аватарку…";const c=chat(),id=botIdOf(c);
@@ -968,7 +1018,7 @@
             if(!r.bot&&!r.app&&!r.drop_app)say("Готово. Что ещё сделать?")}
           else say(r.text||"Не понял, повтори, пожалуйста.")}
       }catch(e){say(e.message,{err:1})}
-      p.stop();busy=false;$("#go").disabled=false;save();syncChat(c);render()}
+      p.stop();busy=false;$("#go").disabled=false;save();syncChat(c);render();setTimeout(refreshEn,1500)}
     /* ---------- данные и аналитика проектов ---------- */
     async function dbApi(body){
       const r=await fetch(SB+"/functions/v1/appdb",{method:"POST",headers:{apikey:AK,Authorization:"Bearer "+await token(),"Content-Type":"application/json"},body:JSON.stringify(body)}).catch(()=>{throw new Error("нет ответа от функции appdb. Проверь интернет. Если он есть, функция appdb не создана в Supabase или в ней нет CORS-заголовков")});
@@ -1043,10 +1093,10 @@
     async function openFriends(){
       const box=$("#cfgbox");$("#keybox header b").textContent="Друзья";box.replaceChildren(el("div","mut","Загрузка…"));
       const back=btn("← Назад");back.onclick=openCfg;
-      try{const r=await api({action:"ref_info"}),link=TG_BOT?"https://t.me/"+TG_BOT+"?startapp=ref_"+r.code:(playBase()||"")+"?ref="+r.code;
+      try{await loadTgBot();const r=await api({action:"ref_info"}),link=TG_BOT?"https://t.me/"+TG_BOT+"?startapp=ref_"+r.code:(playBase()||"")+"?ref="+r.code;
         box.replaceChildren(back,el("h3",null,"🎁 Пригласи друга"),
-          el("div",null,"Друг, который войдёт по твоей ссылке, получит +2 попытки в день на 30 дней. А ты получаешь +2 попытки в день на 30 дней за каждую его покупку (скилл или Bot Forge). Максимум 20 таких наград."),
-          el("div","mut","Друзей пришло: "+r.friends+" · Твой действующий бонус: +"+r.bonus+" в день"),el("div","lnk",link));
+          el("div",null,"Друг, который войдёт по твоей ссылке, получит +40 ⚡ энергии в день на 30 дней. А ты получаешь +40 ⚡ в день на 30 дней за каждую его покупку (скилл или Bot Forge). Максимум 20 таких наград."),
+          el("div","mut","Друзей пришло: "+r.friends+" · Твой действующий бонус: +"+r.bonus*20+" ⚡ в день"),el("div","lnk",link));
         const sh=btn("📤 Отправить ссылку"," f");
         sh.onclick=()=>{const t="Попробуй Forge Hub: ИИ сам делает игры, сайты и Telegram-ботов.";
           if(TGW&&TG_BOT&&TGW.openTelegramLink)TGW.openTelegramLink("https://t.me/share/url?url="+encodeURIComponent(link)+"&text="+encodeURIComponent(t));
@@ -1089,8 +1139,10 @@
       $("#keybox").classList.add("on");$("#keybox header b").textContent="Настройки";const box=$("#cfgbox");box.replaceChildren(el("div","mut","Загрузка…"));
       try{
         const u=await api({action:"usage"});await loadGames();await loadMe().catch(()=>{});if(u.skills)mine=u.skills;box.replaceChildren();
-        box.append(el("h3",null,"👤 "+u.name),el("h3",null,"Использование"),bar("Сегодня",u.day),bar("За неделю",u.week),el("div","mut",forecast(u.week)));
-        if(u.bonus)box.append(el("div","mut","🎁 Бонус за друзей: +"+u.bonus+" попыток в день, уже учтён в лимите."));
+        box.append(el("h3",null,"👤 "+u.name));
+        if(u.energy){showEn(u.energy);energyBlock(box,u.energy,u.packs,openCfg)}
+        else box.append(el("h3",null,"Использование"),bar("Сегодня",u.day),bar("За неделю",u.week),el("div","mut",forecast(u.week)));
+        if(u.bonus)box.append(el("div","mut","🎁 Бонус за друзей: "+(u.energy?"+"+u.bonus*20+" ⚡ энергии в день":"+"+u.bonus+" попыток в день")+", уже учтён."));
         const shop=btn("🛍 Магазин (бета)"," f");shop.onclick=openShop;box.append(shop);const dat=btn("📊 Данные и аналитика"," f");dat.onclick=openData;box.append(dat);
         const fr=btn("🎁 Друзья и бонусы"," f");fr.onclick=openFriends;box.append(fr);
         box.append(el("h3",null,"Мои проекты: "+games.length+" из "+LIM));
@@ -1154,8 +1206,12 @@
     claimRef();
     loadGames().catch(()=>{});
     loadSkills();
+    if(TGW)api({action:"tgbind",initData:TGW.initData}).catch(()=>{}); /* привязка Telegram к аккаунту: нужна для чата с Hammer в боте */
     loadMe().catch(()=>{});
     pull();
+    // кнопки бота открывают нужный раздел: ?go=gallery или ?go=friends
+    const go=new URLSearchParams(location.search).get("go");
+    if(go==="gallery")openGallery();else if(go==="friends"){$("#keybox").classList.add("on");openFriends()}
     }
     /* ярлык игры: своё имя, значок и адрес для каждой игры */
     let installEvent=null;
