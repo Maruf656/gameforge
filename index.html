@@ -172,6 +172,12 @@
         .editing .mut{margin-top:6px;font-size:13px}
         @media (min-width:760px){.b{max-width:76%}header{padding:10px 18px}#log{padding-top:24px}}
         @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+        #legal{z-index:70}
+        .doc h3{margin:16px 0 4px}.doc p,.doc li{font-size:14px;line-height:1.55;margin:4px 0}.doc ul{padding-left:20px;margin:4px 0}
+        #consent{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;overflow-y:auto}
+        #consent label{display:flex;gap:10px;text-align:left;max-width:360px;font-size:14px;align-items:flex-start}
+        #consent label input{width:20px;height:20px;flex:none;margin-top:2px;padding:0}
+        #consent a{color:var(--a1);text-decoration:underline;cursor:pointer}
     </style>
 </head>
 <body>
@@ -195,6 +201,8 @@
 
 <div class="ov" id="keybox"><header><b>Настройки</b><button class="ib" id="x3" type="button" aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
     <div class="pad" id="cfgbox"></div></div>
+
+<div class="ov" id="legal"><header><button class="ib" id="x4" type="button" aria-label="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button><b id="ltitle"></b></header><div class="pad doc" id="lbody"></div></div>
 
 <div class="ov" id="auth"><header><span class="logo" aria-hidden="true"></span><b>Forge Hub</b></header>
     <div class="pad"><input id="un" maxlength="15" placeholder="Имя пользователя" autocomplete="username"><input id="pw" type="password" placeholder="Пароль (от 6 символов)" autocomplete="current-password">
@@ -220,6 +228,7 @@
     const SB="https://fgibfckpgcanyewpzisi.supabase.co";
     const AK="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZnaWJmY2twZ2Nhbnlld3B6aXNpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwOTE2MzksImV4cCI6MjExMjY2NzYzOX0.Py4RXe3g7nbpoR98CbJu7ONlHquEEfSFPIGk7dCIrU8";
     const ls={get:k=>{try{return localStorage.getItem(k)||""}catch(e){return ""}},set:(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}}};
+    if(ls.get("gf_terms")!==TERMS_V){consentScreen(()=>{ls.set("gf_terms",TERMS_V);startApp()});return}
     let db={chats:[],cur:null}, busy=false, full=false, syncMsg="Синхронизация ещё не запускалась";
     try{db=JSON.parse(ls.get(DBK()))||db}catch(e){}
     if(!db.chats)db={chats:[],cur:null};
@@ -934,7 +943,7 @@
     async function openBots(){
       try{if(!(await loadMe()).bot){openShop("bot");return}}catch(e){note(e.message);return}
       newChat();const c=chat();c.skill="bot";c.title="🤖 Новый бот";
-      c.m.push({r:"a",bot:"",t:"Привет! Расскажи, какого бота хочешь. Я сам сделаю бота, мини-приложение внутри него и размещение, от тебя нужен только токен от @BotFather. Могу также поменять имя, описание и аватарку бота (свою загрузишь или нарисую), а мини-приложение можно подключить по твоей ссылке: просто вставь её в чат. Можешь и просто спросить, как всё это работает."});save();render();syncChat(c)}
+      c.m.push({r:"a",bot:"",t:"Привет! Расскажи, какого бота хочешь. В целях безопасности ботов создают только здесь, в приложении: токен вводится в защищённое поле, а не в чат Telegram. Я сам сделаю бота, мини-приложение внутри него и размещение, от тебя нужен только токен от @BotFather. Могу также поменять имя, описание и аватарку бота (свою загрузишь или нарисую), а мини-приложение можно подключить по твоей ссылке: просто вставь её в чат. Можешь и просто спросить, как всё это работает."});save();render();syncChat(c)}
     const botIdOf=c=>[...c.m].reverse().map(m=>m.bot).find(x=>x)||"";
     const FIELD="width:100%;box-sizing:border-box;padding:10px 12px;margin:6px 0;border-radius:10px;border:1px solid #8886;background:transparent;color:inherit;font:inherit";
     function secretBox(m){
@@ -1151,6 +1160,7 @@
         if(u.admin){const a=btn("🛠 Админ-панель"," f");a.onclick=()=>admin(a);box.append(a)}
         box.append(el("div","mut",syncMsg));
       }catch(e){box.replaceChildren(el("div","mut","Не загрузилось: "+e.message))}
+      const lt=btn("📄 Условия использования"),lp=btn("🔒 Политика конфиденциальности");lt.onclick=()=>openLegal("terms");lp.onclick=()=>openLegal("privacy");box.append(lt,lp);
       const out=btn("Выйти из аккаунта");sure(out,async()=>logout());box.append(out);
     }
     async function admin(a,msg){
@@ -1212,6 +1222,7 @@
     // кнопки бота открывают нужный раздел: ?go=gallery или ?go=friends
     const go=new URLSearchParams(location.search).get("go");
     if(go==="gallery")openGallery();else if(go==="friends"){$("#keybox").classList.add("on");openFriends()}
+    else if(go==="bots")openBots();else if(go==="terms"||go==="privacy")openLegal(go);
     }
     /* ярлык игры: своё имя, значок и адрес для каждой игры */
     let installEvent=null;
@@ -1393,7 +1404,85 @@
       const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
       s.onload=s.onerror=()=>startPlayer(id,room,inApp);document.head.append(s);
     }
-    const Q=new URLSearchParams(location.search);
+const TERMS_V="2026-12-18", CONTACT="support@ВАШ-ДОМЕН", OPERATOR="[ФИО или название владельца сервиса]", LAW="[страна/юрисдикция]";
+const LEGAL={
+terms:{title:"Условия использования",html:`
+<p><i>Версия от 18.12.2026</i></p>
+<h3>1. О сервисе</h3>
+<p>Forge Hub (далее «Сервис») — приложение и Telegram-бот, в которых искусственный интеллект (Hammer) по описанию пользователя создаёт игры, приложения, сайты и Telegram-ботов. Оператор Сервиса: ${OPERATOR}. Связь: ${CONTACT}.</p>
+<h3>2. Принятие условий</h3>
+<p>Используя Сервис, ты подтверждаешь, что прочитал эти Условия и Политику конфиденциальности и согласен с ними. Если не согласен, не пользуйся Сервисом. Возраст: от 16 лет, либо с согласия родителей или законных представителей.</p>
+<h3>3. Аккаунт</h3>
+<p>Ты отвечаешь за сохранность пароля и за действия в своём аккаунте. Один человек — один аккаунт. Мы можем заблокировать аккаунт за нарушение этих Условий.</p>
+<h3>4. Результаты работы ИИ</h3>
+<ul><li>Проекты создаёт нейросеть. Результат может содержать ошибки, неточности и уязвимости и предоставляется «как есть», без гарантий пригодности для конкретной цели.</li>
+<li>Перед публикацией и использованием проекта ты обязан сам проверить его. Ответственность за опубликованный проект несёшь ты.</li>
+<li>Не вноси в запросы чужие персональные данные, пароли и секреты. Запросы и вложения передаются сторонним ИИ-сервисам (см. Политику конфиденциальности).</li>
+<li>Права на созданные проекты принадлежат тебе в той мере, в какой это допускает закон. Результаты ИИ могут быть похожи на другие, мы не гарантируем их уникальность.</li></ul>
+<h3>5. Запрещено</h3>
+<p>Создавать и распространять через Сервис: фишинг и подделки чужих сайтов и сервисов; сбор чужих паролей, карт и документов; мошенничество и обман; вредоносный код, взлом, DDoS, слежку; спам и массовые рассылки; сексуальный контент, любой с участием несовершеннолетних; насилие, экстремизм, терроризм; торговлю запрещёнными товарами; травлю и клевету; пиратские копии чужих платных игр и приложений; всё, что нарушает закон или права третьих лиц. Мы вправе удалять такие проекты и блокировать аккаунты без возврата платежей.</p>
+<h3>6. Проекты с общей базой данных и входом</h3>
+<p>Если твой опубликованный проект собирает данные людей (регистрация, записи), ты становишься оператором этих данных: обязан предупредить людей о том, что и зачем собираешь, и соблюдать применимое законодательство о персональных данных. Мы лишь предоставляем инфраструктуру.</p>
+<h3>7. Telegram-боты</h3>
+<p>Токен бота выдаётся @BotFather и вводится только в защищённое поле в приложении. Ты отвечаешь за содержание и действия своего бота. Не отправляй токен в чаты. Можно создать не более 3 ботов.</p>
+<h3>8. Энергия и платежи</h3>
+<ul><li>Запросы тратят «энергию». Бесплатная энергия ежедневно обновляется в полночь по UTC и не накапливается. Купленная энергия не сгорает.</li>
+<li>Энергия покупается за Звёзды Telegram. Платёж обрабатывает Telegram, его правила также применяются.</li>
+<li>Энергия — цифровой товар, она списывается по мере использования. Если энергия не начислилась или списана по нашей ошибке, напиши на ${CONTACT} с кодом платежа (или команда /paysupport в боте): мы начислим её вручную или вернём Звёзды. Использованную энергию не возвращаем.</li>
+<li>Мы можем менять цены, пакеты и лимиты.</li></ul>
+<h3>9. Доступность и изменения</h3>
+<p>Сервис работает в бета-режиме. Возможны сбои, потеря данных и прекращение работы отдельных функций. Храни копии важных проектов. Мы вправе изменять Сервис и эти Условия; продолжение использования означает согласие с новой версией.</p>
+<h3>10. Ограничение ответственности</h3>
+<p>В пределах, допустимых законом, Оператор не отвечает за косвенные убытки, упущенную выгоду, потерю данных, а также за действия пользователей и содержание их проектов и ботов. Это не ограничивает ответственность, которую нельзя исключить по закону.</p>
+<h3>11. Жалобы и контакты</h3>
+<p>О нарушениях, незаконном контенте и по любым вопросам пиши на ${CONTACT}.</p>
+<h3>12. Применимое право</h3>
+<p>Условия регулируются законодательством: ${LAW}. Споры решаются путём переговоров, а при недостижении согласия — в суде по месту нахождения Оператора.</p>`},
+privacy:{title:"Политика конфиденциальности",html:`
+<p><i>Версия от 18.12.2026</i></p>
+<h3>1. Кто мы</h3>
+<p>Оператор данных: ${OPERATOR}, ${CONTACT}.</p>
+<h3>2. Какие данные мы собираем</h3>
+<ul><li><b>Аккаунт:</b> имя пользователя, пароль (хранится только в защищённом виде, мы его не видим), при входе через Telegram — твой Telegram ID и имя.</li>
+<li><b>Содержимое:</b> твои сообщения Hammer, созданные проекты, прикреплённые фото, кадры видео и файлы.</li>
+<li><b>Боты:</b> токены Telegram-ботов, которые ты подключаешь (хранятся на сервере и используются только для работы твоего бота), настройки и переписка ботов с их пользователями в объёме, необходимом для работы.</li>
+<li><b>Платежи:</b> факт и сумма покупки энергии, код платежа Telegram. Данные карты мы не получаем: оплата идёт через Звёзды Telegram.</li>
+<li><b>Использование:</b> расход энергии, лимиты, ошибки. У опубликованных проектов — анонимный счётчик посетителей (случайный идентификатор, без имени и контактов).</li></ul>
+<h3>3. Зачем</h3>
+<p>Чтобы работал Сервис: создавать и хранить проекты, считать энергию, принимать платежи, предотвращать злоупотребления и улучшать работу.</p>
+<h3>4. Кому передаются данные</h3>
+<p>Для работы мы используем сторонние сервисы: Supabase (база данных и вход), Google (Gemini, нейросеть: туда уходят твои запросы и вложения), Vercel и GitHub Pages (размещение опубликованных проектов, они публичны), Telegram (бот, вход и оплата). Мы не продаём персональные данные. Данные могут быть раскрыты по законному требованию властей.</p>
+<h3>5. Опубликованные проекты</h3>
+<p>Проект, который ты публикуешь, доступен по ссылке всем. Не размещай в нём конфиденциальную информацию. Владелец проекта с общей базой видит данные его пользователей (имена, записи), кроме личных сообщений. Мы не отвечаем за то, как владельцы проектов используют эти данные.</p>
+<h3>6. Хранение и безопасность</h3>
+<p>Данные хранятся, пока существует аккаунт. Мы применяем разумные меры защиты, но абсолютную безопасность в интернете гарантировать нельзя. Не отправляй в чат пароли, токены ботов и платёжные данные.</p>
+<h3>7. Твои права</h3>
+<p>Ты можешь запросить доступ к своим данным, их исправление или удаление аккаунта и всех проектов, написав на ${CONTACT}. Проекты можно удалить самому в настройках. Удаление аккаунта необратимо.</p>
+<h3>8. Дети</h3>
+<p>Сервис не предназначен для лиц младше 16 лет без согласия родителей. Если мы узнаем о данных ребёнка, собранных без согласия, мы их удалим.</p>
+<h3>9. Cookie и локальное хранилище</h3>
+<p>Приложение хранит в браузере данные входа, чаты и настройки (localStorage). Рекламных трекеров нет.</p>
+<h3>10. Изменения</h3>
+<p>Мы можем обновлять эту Политику. Новая версия публикуется в приложении, дата версии указана вверху.</p>`}};
+function openLegal(k){
+  const l=document.getElementById("legal");document.getElementById("ltitle").textContent=LEGAL[k].title;
+  document.getElementById("lbody").innerHTML=LEGAL[k].html;l.classList.add("on");
+  document.getElementById("x4").onclick=()=>l.classList.remove("on");
+}
+/* согласие: один раз для каждой версии условий, до входа и регистрации */
+function consentScreen(done){
+  const d=document.createElement("div");d.id="consent";
+  d.innerHTML='<span class="logo big" style="width:60px;height:60px;border-radius:20px"></span><h2 style="margin:0">Forge Hub</h2>'+
+    '<div class="mut" style="max-width:340px">Прежде чем начать, прочитай документы и прими их.</div>'+
+    '<label><input type="checkbox" id="cok"><span>Мне есть 16 лет, я прочитал и принимаю <a id="lt">Условия использования</a> и <a id="lp">Политику конфиденциальности</a>.</span></label>'+
+    '<button class="pill f" id="cgo" type="button" disabled style="width:min(300px,100%)">Продолжить</button>';
+  document.body.append(d);
+  const cb=d.querySelector("#cok"),go=d.querySelector("#cgo");
+  cb.onchange=()=>{go.disabled=!cb.checked};
+  d.querySelector("#lt").onclick=()=>openLegal("terms");d.querySelector("#lp").onclick=()=>openLegal("privacy");
+  go.onclick=()=>{d.remove();done()};
+}
+const Q=new URLSearchParams(location.search);
     if(Q.has("g"))runPlayer(Q.get("g"),Q.get("r"));else startApp();
 </script>
 </body>
