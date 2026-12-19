@@ -1001,7 +1001,7 @@
         if(del&&id){await botApi({action:"delete",id});say("Бот отключён.",{bot:""})}
         else{
           const hist=c.m.filter(m=>!m.err).slice(-12).map(m=>({r:m.r==="u"?"user":"model",t:String(m.t||"").slice(0,1500)}));
-          const r=await botApi({action:"chat",id,history:hist,hasToken:!!TK[c.id],host:c.host||null});
+          const r=await botApi({action:"chat",id,history:hist,pro:mode==="pro",hasToken:!!TK[c.id],host:c.host||null});
           if(r.kind==="ask")say(r.text,{o:r.options,ask:1,multi:r.multi?1:0});
           else if(r.kind==="secret")say(r.text,{secret:{ph:r.placeholder||""}});
           else if(r.kind==="host")say(r.text,{host:{note:r.note||""}});
